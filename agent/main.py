@@ -18,7 +18,7 @@ def create_app(settings: Settings | None = None, transport=None) -> FastAPI:
             app.state.client = client
             yield
 
-    app = FastAPI(title="MOS | Churn assistant", version="1.0.0", lifespan=lifespan)
+    app = FastAPI(title="MLOPS Project | Churn assistant", version="1.0.0", lifespan=lifespan)
 
     @app.exception_handler(RequestValidationError)
     async def invalid_request(request: Request, exc: RequestValidationError):
