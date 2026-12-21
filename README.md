@@ -1,3 +1,76 @@
+<p align="center">
+  <img alt="Python 3.12" src="https://img.shields.io/badge/Python%203.12-306998?style=for-the-badge&amp;logo=python&amp;logoColor=white">
+  <img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-008779?style=for-the-badge&amp;logo=fastapi&amp;logoColor=white">
+  <img alt="Pydantic" src="https://img.shields.io/badge/Pydantic-B52165?style=for-the-badge&amp;logo=pydantic&amp;logoColor=white">
+  <img alt="Uvicorn" src="https://img.shields.io/badge/Uvicorn-28558D?style=for-the-badge&amp;logo=python&amp;logoColor=white">
+  <img alt="HTTPX" src="https://img.shields.io/badge/HTTPX-256579?style=for-the-badge&amp;logo=pypi&amp;logoColor=white">
+  <img alt="OpenAPI" src="https://img.shields.io/badge/OpenAPI-387134?style=for-the-badge&amp;logo=openapiinitiative&amp;logoColor=white">
+  <img alt="Swagger UI" src="https://img.shields.io/badge/Swagger%20UI-40762C?style=for-the-badge&amp;logo=swagger&amp;logoColor=white">
+  <br>
+  <img alt="NumPy" src="https://img.shields.io/badge/NumPy-17658D?style=for-the-badge&amp;logo=numpy&amp;logoColor=white">
+  <img alt="pandas" src="https://img.shields.io/badge/pandas-251653?style=for-the-badge&amp;logo=pandas&amp;logoColor=white">
+  <img alt="SciPy" src="https://img.shields.io/badge/SciPy-18579B?style=for-the-badge&amp;logo=scipy&amp;logoColor=white">
+  <img alt="scikit-learn" src="https://img.shields.io/badge/scikit--learn-C05A11?style=for-the-badge&amp;logo=scikitlearn&amp;logoColor=white">
+  <img alt="Joblib" src="https://img.shields.io/badge/Joblib-4D6076?style=for-the-badge&amp;logo=pypi&amp;logoColor=white">
+  <img alt="MLflow" src="https://img.shields.io/badge/MLflow-1765B7?style=for-the-badge&amp;logo=mlflow&amp;logoColor=white">
+  <img alt="SQLite" src="https://img.shields.io/badge/SQLite-095078?style=for-the-badge&amp;logo=sqlite&amp;logoColor=white">
+  <img alt="JSON" src="https://img.shields.io/badge/JSON-435675?style=for-the-badge&amp;logo=json&amp;logoColor=white">
+  <br>
+  <img alt="Logistic Regression" src="https://img.shields.io/badge/Logistic%20Regression-23668B?style=for-the-badge&amp;logo=scikitlearn&amp;logoColor=white">
+  <img alt="Random Forest" src="https://img.shields.io/badge/Random%20Forest-187451?style=for-the-badge&amp;logo=scikitlearn&amp;logoColor=white">
+  <img alt="Gradient Boosting" src="https://img.shields.io/badge/Gradient%20Boosting-A54F21?style=for-the-badge&amp;logo=scikitlearn&amp;logoColor=white">
+  <img alt="Model Registry" src="https://img.shields.io/badge/Model%20Registry-4655A7?style=for-the-badge&amp;logo=mlflow&amp;logoColor=white">
+  <img alt="Model Gate" src="https://img.shields.io/badge/Model%20Gate-61499B?style=for-the-badge&amp;logo=mlflow&amp;logoColor=white">
+  <br>
+  <img alt="Ollama" src="https://img.shields.io/badge/Ollama-262C37?style=for-the-badge&amp;logo=ollama&amp;logoColor=white">
+  <img alt="Qwen2.5 1.5B" src="https://img.shields.io/badge/Qwen2.5%201.5B-5D50C4?style=for-the-badge&amp;logo=qwen&amp;logoColor=white">
+  <img alt="Tool Calling" src="https://img.shields.io/badge/Tool%20Calling-255B8E?style=for-the-badge&amp;logo=openapiinitiative&amp;logoColor=white">
+  <img alt="Retrieval" src="https://img.shields.io/badge/Retrieval-167469?style=for-the-badge&amp;logo=python&amp;logoColor=white">
+  <img alt="JSON Schema" src="https://img.shields.io/badge/JSON%20Schema-42485E?style=for-the-badge&amp;logo=json&amp;logoColor=white">
+  <img alt="Prompt Compression" src="https://img.shields.io/badge/Prompt%20Compression-6653AF?style=for-the-badge&amp;logo=ollama&amp;logoColor=white">
+  <br>
+  <img alt="Git" src="https://img.shields.io/badge/Git-E34C30?style=for-the-badge&amp;logo=git&amp;logoColor=white">
+  <img alt="GitHub" src="https://img.shields.io/badge/GitHub-343C46?style=for-the-badge&amp;logo=github&amp;logoColor=white">
+  <img alt="GitHub Actions" src="https://img.shields.io/badge/GitHub%20Actions-255FBF?style=for-the-badge&amp;logo=githubactions&amp;logoColor=white">
+  <img alt="CI/CD" src="https://img.shields.io/badge/CI/CD-3C63A5?style=for-the-badge&amp;logo=githubactions&amp;logoColor=white">
+  <img alt="Trivy" src="https://img.shields.io/badge/Trivy-166482?style=for-the-badge&amp;logo=trivy&amp;logoColor=white">
+  <img alt="GHCR" src="https://img.shields.io/badge/GHCR-353A44?style=for-the-badge&amp;logo=github&amp;logoColor=white">
+  <img alt="Bash" src="https://img.shields.io/badge/Bash-345546?style=for-the-badge&amp;logo=gnubash&amp;logoColor=white">
+  <img alt="PowerShell" src="https://img.shields.io/badge/PowerShell-235CAC?style=for-the-badge&amp;logo=gnometerminal&amp;logoColor=white">
+  <br>
+  <img alt="Docker" src="https://img.shields.io/badge/Docker-2496ED?style=for-the-badge&amp;logo=docker&amp;logoColor=white">
+  <img alt="Docker Compose" src="https://img.shields.io/badge/Docker%20Compose-106BBC?style=for-the-badge&amp;logo=docker&amp;logoColor=white">
+  <img alt="Kubernetes" src="https://img.shields.io/badge/Kubernetes-326CE5?style=for-the-badge&amp;logo=kubernetes&amp;logoColor=white">
+  <img alt="minikube" src="https://img.shields.io/badge/minikube-325BBC?style=for-the-badge&amp;logo=kubernetes&amp;logoColor=white">
+  <img alt="kubectl" src="https://img.shields.io/badge/kubectl-245092?style=for-the-badge&amp;logo=kubernetes&amp;logoColor=white">
+  <img alt="Argo CD" src="https://img.shields.io/badge/Argo%20CD-C84631?style=for-the-badge&amp;logo=argo&amp;logoColor=white">
+  <img alt="GitOps" src="https://img.shields.io/badge/GitOps-6E459D?style=for-the-badge&amp;logo=argo&amp;logoColor=white">
+  <br>
+  <img alt="pytest" src="https://img.shields.io/badge/pytest-266B95?style=for-the-badge&amp;logo=pytest&amp;logoColor=white">
+  <img alt="Ruff" src="https://img.shields.io/badge/Ruff-4533AD?style=for-the-badge&amp;logo=ruff&amp;logoColor=white">
+  <img alt="HTTPX2" src="https://img.shields.io/badge/HTTPX2-335F85?style=for-the-badge&amp;logo=pypi&amp;logoColor=white">
+  <img alt="TestClient" src="https://img.shields.io/badge/TestClient-496299?style=for-the-badge&amp;logo=fastapi&amp;logoColor=white">
+  <img alt="Smoke Tests" src="https://img.shields.io/badge/Smoke%20Tests-19747C?style=for-the-badge&amp;logo=pytest&amp;logoColor=white">
+  <img alt="Golden Set" src="https://img.shields.io/badge/Golden%20Set-9C6112?style=for-the-badge&amp;logo=pytest&amp;logoColor=white" title="Golden Set · Planned for Project 2">
+  <img alt="cURL" src="https://img.shields.io/badge/cURL-174B83?style=for-the-badge&amp;logo=curl&amp;logoColor=white">
+  <img alt="YAML" src="https://img.shields.io/badge/YAML-A61F3B?style=for-the-badge&amp;logo=yaml&amp;logoColor=white">
+  <br>
+  <img alt="F1 Score" src="https://img.shields.io/badge/F1%20Score-B2571C?style=for-the-badge&amp;logo=scikitlearn&amp;logoColor=white">
+  <img alt="ROC AUC" src="https://img.shields.io/badge/ROC%20AUC-7C467F?style=for-the-badge&amp;logo=scikitlearn&amp;logoColor=white">
+  <img alt="LLM Evaluation" src="https://img.shields.io/badge/LLM%20Evaluation-9B6112?style=for-the-badge&amp;logo=pytest&amp;logoColor=white" title="LLM Evaluation · Planned for Project 2">
+  <img alt="Guardrails" src="https://img.shields.io/badge/Guardrails-5F4585?style=for-the-badge&amp;logo=owasp&amp;logoColor=white" title="Guardrails · Planned for Project 2">
+  <img alt="PII filtering" src="https://img.shields.io/badge/PII%20filtering-425F79?style=for-the-badge&amp;logo=owasp&amp;logoColor=white" title="PII filtering · Planned for Project 2">
+  <img alt="Injection Filter" src="https://img.shields.io/badge/Injection%20Filter-85436A?style=for-the-badge&amp;logo=owasp&amp;logoColor=white" title="Injection Filter · Planned for Project 2">
+  <br>
+  <img alt="Prometheus" src="https://img.shields.io/badge/Prometheus-C64324?style=for-the-badge&amp;logo=prometheus&amp;logoColor=white">
+  <img alt="Grafana" src="https://img.shields.io/badge/Grafana-B94F19?style=for-the-badge&amp;logo=grafana&amp;logoColor=white" title="Grafana · Planned for Project 2">
+  <img alt="OpenTelemetry" src="https://img.shields.io/badge/OpenTelemetry-425674?style=for-the-badge&amp;logo=opentelemetry&amp;logoColor=white" title="OpenTelemetry · Planned for Project 2">
+  <img alt="Jaeger" src="https://img.shields.io/badge/Jaeger-007D83?style=for-the-badge&amp;logo=jaeger&amp;logoColor=white" title="Jaeger · Planned for Project 2">
+  <img alt="Drift" src="https://img.shields.io/badge/Drift-4E5987?style=for-the-badge&amp;logo=grafana&amp;logoColor=white" title="Drift · Planned for Project 2">
+  <img alt="SLO Alerts" src="https://img.shields.io/badge/SLO%20Alerts-A93F36?style=for-the-badge&amp;logo=prometheus&amp;logoColor=white" title="SLO Alerts · Planned for Project 2">
+  <img alt="FinOps" src="https://img.shields.io/badge/FinOps-176750?style=for-the-badge&amp;logo=linuxfoundation&amp;logoColor=white">
+</p>
+
 # MLOPS Project
 
 AI381 · Machine Learning Operations · Group 35
