@@ -166,14 +166,5 @@ Each member owns approximately one quarter of the engineering effort. The split 
 | Hadeel | `feat/hadeel-evaluation-guardrails` | PII and injection filters, input limits, bilingual golden set, regression gate in CI and image publication after success |
 | Ali | `feat/ali-observability-slo` | Tool, retrieval and LLM traces, Prometheus metrics, Grafana dashboard, drift indicator, SLO alert and incident runbook |
 
-Create each team branch from the latest `origin/main` under the contributor's own GitHub account. Open a pull request with the commands run, observed results and remaining assumptions. Review changes before merging to `main`. Keep private data, credentials and local environments out of Git.
 
-### Integration and ten-minute demo plan
 
-1. **Minutes 0–2** · Raneem sends an Arabic request, checks the original score and explains the cost trade-off.
-2. **Minutes 2–4** · Hadeel shows a rejected unsafe request and a PR passing the golden-set gate, alongside evidence that a worse change fails.
-3. **Minutes 4–6** · Mohammad promotes a tested GHCR image tag through a reviewed manifest change and verifies the Argo CD sync in minikube.
-4. **Minutes 6–8** · Ali reproduces an isolated dependency failure, locates the failing span on the dashboard and verifies recovery.
-5. **Minutes 8–10** · The team answers questions. Each member can follow one request across the [architecture diagram](docs/architecture.md).
-
-Before submission, verify the merged state on `main`, the two-model memo, the dashboards and alert, and a fresh end-to-end run from the repository. The release and monitoring steps above describe the integration target until their branches are merged.
