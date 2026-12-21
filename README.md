@@ -1,4 +1,4 @@
-# MOS Project
+# MLOPS Project
 
 AI381 · Machine Learning Operations · Group 35
 
