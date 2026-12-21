@@ -1,0 +1,11 @@
+{
+  "customer": {
+    "tenure_months": 60,
+    "monthly_charges": 44.5,
+    "contract": "two-year",
+    "internet_service": "dsl",
+    "support_calls": 0
+  },
+  "question": "Can we help this customer understand the charges on their bill?",
+  "language": "en"
+}
