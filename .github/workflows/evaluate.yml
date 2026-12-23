@@ -1,0 +1,79 @@
+name: Evaluate and release
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  golden-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      OLLAMA_MODEL: qwen2.5:1.5b
+      GIT_SHA: 38839de9cbc689427cbc35e581d7e10a1bbbf435
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Test the branch
+        run: |
+          python -m pip install -r requirements-dev.txt
+          python -m ruff check .
+          python -m pytest -q
+      - name: Start the pinned prediction service and local LLM
+        run: |
+          set -euo pipefail
+          url=$(grep -Eo 'https://github.com/[a-zA-Z0-9-]+/MLOps-project-1\.git' README.md | head -1)
+          git clone --quiet "$url" "$RUNNER_TEMP/part1"
+          (
+            cd "$RUNNER_TEMP/part1"
+            git checkout --detach "$GIT_SHA"
+            python -m venv .venv
+            .venv/bin/python -m pip install -r requirements.txt
+            .venv/bin/python -m src.train.train
+            .venv/bin/python -m uvicorn src.app.main:app --port 8101 > "$RUNNER_TEMP/predict.log" 2>&1 &
+          )
+          docker run -d --name llm -p 127.0.0.1:11434:11434 ollama/ollama:0.6.8
+          curl -fsS --retry 20 --retry-all-errors --retry-delay 2 http://127.0.0.1:11434/api/version
+          docker exec llm ollama pull "$OLLAMA_MODEL"
+          curl -fsS --retry 15 --retry-all-errors --retry-delay 2 http://127.0.0.1:8101/health
+          python -m evaluation.gate
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: golden-summary
+          path: gate-result.json
+          if-no-files-found: warn
+
+  publish:
+    needs: golden-gate
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build, smoke test and publish
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:${GITHUB_SHA:0:7}"
+          docker build --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" -t "$image" .
+          docker run -d --name check -p 127.0.0.1:8102:8000 "$image"
+          curl -fsS --retry 15 --retry-all-errors --retry-delay 2 http://127.0.0.1:8102/health
+          printf '%s' "$TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          docker push "$image"
+          echo "Published $image" >> "$GITHUB_STEP_SUMMARY"
