@@ -38,14 +38,15 @@ flowchart TD
     pr["Pull request to main"] --> gate["Tests and golden-gate"]
     push["Push to main"] --> gate
     gate -->|Success on main| image["Publish image to GHCR"]
-    image -.-> tag["Image tag in Git"]
-    tag -.-> argo["Argo CD"]
-    argo -.-> cluster["Agent and Ollama on minikube"]
+    image -->|Reviewed PR| tag["Image tag in k8s/agent.yaml"]
+    tag --> argo["Argo CD"]
+    argo --> cluster["Agent and Ollama on minikube · mos"]
+    argo --> monitor["Prometheus, Jaeger, Grafana · mos"]
 ```
 
 Use the response’s `X-Trace-ID` to find the request in Jaeger when export is configured. A successful request has three child spans named `tool.predict`, `retrieval.playbook` and `llm.chat`. The [monitoring runbook](runbook.md) covers trace export, the Grafana dashboard and the 99% availability target over 30 minutes.
 
-The [release gate](evaluation.md) evaluates four Arabic and four English questions. It also checks that the API rejects five unsafe or oversized inputs. Only a passing push to `main` can publish an image. Dashed arrows show the deployment design beyond image publication.
+The [release gate](evaluation.md) evaluates four Arabic and four English questions. It also checks that the API rejects five unsafe or oversized inputs. Only a passing push to `main` can publish an image. A reviewed pull request then changes the image tag in `k8s/`, and Argo CD applies it to minikube. The [deployment guide](deployment.md) describes the three Argo CD applications, resource limits and rollback.
 
 ## Why separate prediction from language?
 

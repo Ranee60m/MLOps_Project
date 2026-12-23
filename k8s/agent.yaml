@@ -1,0 +1,46 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: mos-agent}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: mos-agent}
+  template:
+    metadata:
+      labels: {app: mos-agent}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: agent
+          image: ghcr.io/ranee60m/mlops_project:f3416ee
+          ports: [{containerPort: 8000}]
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          env:
+            - {name: PREDICT_URL, value: "http://churn-api.default.svc.cluster.local/predict"}
+            - {name: OLLAMA_URL, value: "http://ollama.mos.svc.cluster.local:11434"}
+            - {name: OLLAMA_MODEL, value: "qwen2.5:1.5b"}
+            - {name: OTEL_EXPORTER_OTLP_TRACES_ENDPOINT, value: "http://mos-monitor.mos.svc.cluster.local:4318/v1/traces"}
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: "1", memory: 512Mi}
+          startupProbe:
+            httpGet: {path: /health, port: 8000}
+            failureThreshold: 20
+            periodSeconds: 3
+          readinessProbe:
+            httpGet: {path: /health, port: 8000}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /health, port: 8000}
+            periodSeconds: 20
+---
+apiVersion: v1
+kind: Service
+metadata: {name: mos-agent}
+spec:
+  selector: {app: mos-agent}
+  ports: [{name: http, port: 8000}]

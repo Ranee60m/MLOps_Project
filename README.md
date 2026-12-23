@@ -89,7 +89,7 @@ Project 2 calls that service over HTTP. Training and model artifacts stay in the
 
 A support agent asks, “The customer has called three times. What should we do next?” The assistant gets a churn score from Project 1, retrieves eligible actions and asks a local language model to select one. It returns the original probability, the model version and a suggested response in Arabic or English. The assistant cannot change an account, place a call or issue a discount.
 
-[Architecture and request flow](docs/architecture.md) · [Run locally](#run-project-2-locally) · [API](#api) · [Cost measurements](COST.md) · [Evaluation](docs/evaluation.md) · [Monitoring](docs/runbook.md)
+[Architecture and request flow](docs/architecture.md) · [Run locally](#run-project-2-locally) · [API](#api) · [Cost measurements](COST.md) · [Evaluation](docs/evaluation.md) · [Monitoring](docs/runbook.md) · [Deployment](docs/deployment.md) · [Model selection](MODEL_SELECTION.md)
 
 ### Evaluation and monitoring
 
@@ -104,7 +104,18 @@ Each `POST /ask` response includes an `X-Trace-ID` header. Use it to find the re
 3. [The playbook](agent/playbook.py) filters actions by service type, previous contacts and predicted risk. Ollama sees the question, score and short labels for the available actions.
 4. Ollama returns one action ID using a constrained JSON response. The server checks that ID against the retrieved set and renders the approved text in the requested language. The probability and model version come directly from Project 1.
 
-Ollama supports local CPU inference, quantized models and schema-constrained output. This makes it practical to test on a laptop without sending prompts to a hosted LLM. We tested `qwen2.5:1.5b` locally. For cluster deployment, choose a model using the Lab 6 hardware check and a comparison of two candidates.
+Ollama supports local CPU inference, quantized models and schema-constrained output. This makes it practical to test on a laptop without sending prompts to a hosted LLM. We compared `qwen2.5:1.5b` and `qwen2.5:3b` and selected `qwen2.5:1.5b` for its CPU latency, memory use and Apache 2.0 license. See the [model selection memo](MODEL_SELECTION.md).
+
+### Deploy to minikube with Argo CD
+
+Argo CD keeps the cluster equal to Git. [argocd/application.yaml](argocd/application.yaml) syncs `k8s/` (the agent and Ollama), and [argocd/monitoring.yaml](argocd/monitoring.yaml) syncs `observability/` (Prometheus, Jaeger and Grafana). Both deploy to namespace `mos`. Project 1 runs as its own Argo CD application, `churn-api`, in `default`.
+
+```sh
+kubectl --context minikube apply -f argocd/application.yaml -f argocd/monitoring.yaml
+kubectl --context minikube -n argocd get applications
+```
+
+To release a new agent image, change its tag in [k8s/agent.yaml](k8s/agent.yaml) through a reviewed pull request. The [deployment guide](docs/deployment.md) covers prerequisites, port-forwards, the smoke test, rollback and the verification record.
 
 ### Run Project 2 locally
 
@@ -198,11 +209,11 @@ A `422` indicates invalid input. A `502` means a dependency failed or returned a
 
 Set variables before starting the API. In PowerShell, for example, use `$env:OLLAMA_MODEL = "qwen2.5:1.5b"`.
 
-| Variable | Local default | Example minikube value |
+| Variable | Local default | minikube value ([k8s/agent.yaml](k8s/agent.yaml)) |
 |---|---|---|
 | `PREDICT_URL` | `http://127.0.0.1:8101/predict` | `http://churn-api.default.svc.cluster.local/predict` |
 | `OLLAMA_URL` | `http://127.0.0.1:11434` | `http://ollama.mos.svc.cluster.local:11434` |
-| `OLLAMA_MODEL` | `qwen2.5:1.5b` | Tag confirmed by Lab 6 and model comparison |
+| `OLLAMA_MODEL` | `qwen2.5:1.5b` | `qwen2.5:1.5b` |
 
 The [Dockerfile](Dockerfile) runs as UID 10001 and exposes port 8000. To check the image independently, stop any agent already bound to 8102 or use a different host port.
 

@@ -1,0 +1,74 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: ollama-cache}
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests: {storage: 10Gi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: ollama}
+spec:
+  replicas: 1
+  # The first start pulls a 1.75 GB image and then the model, which overran the default 600 s.
+  progressDeadlineSeconds: 1800
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: ollama}
+  template:
+    metadata:
+      labels: {app: ollama}
+    spec:
+      automountServiceAccountToken: false
+      volumes:
+        - name: models
+          persistentVolumeClaim: {claimName: ollama-cache}
+      containers:
+        - name: ollama
+          image: ollama/ollama:0.6.8
+          ports: [{containerPort: 11434}]
+          env:
+            - {name: MODEL_TAG, value: "qwen2.5:1.5b"}
+            - {name: OLLAMA_NUM_PARALLEL, value: "1"}
+            - {name: OLLAMA_MAX_LOADED_MODELS, value: "1"}
+          volumeMounts:
+            - {name: models, mountPath: /root/.ollama}
+          resources:
+            requests: {cpu: "500m", memory: 1Gi}
+            limits: {cpu: "2", memory: 4Gi}
+          lifecycle:
+            postStart:
+              exec:
+                command:
+                  - /bin/sh
+                  - -ec
+                  - |
+                    for i in $(seq 1 60); do
+                      if ollama list >/dev/null 2>&1; then
+                        ollama show "$MODEL_TAG" >/dev/null 2>&1 || ollama pull "$MODEL_TAG"
+                        exit 0
+                      fi
+                      sleep 2
+                    done
+                    exit 1
+          startupProbe:
+            httpGet: {path: /api/version, port: 11434}
+            periodSeconds: 10
+            failureThreshold: 90
+          readinessProbe:
+            exec:
+              command: ["/bin/sh", "-ec", 'ollama show "$MODEL_TAG" >/dev/null']
+            timeoutSeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /api/version, port: 11434}
+            timeoutSeconds: 5
+            periodSeconds: 20
+---
+apiVersion: v1
+kind: Service
+metadata: {name: ollama}
+spec:
+  selector: {app: ollama}
+  ports: [{name: http, port: 11434}]

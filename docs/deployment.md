@@ -1,0 +1,54 @@
+# Operating the agent on minikube
+
+Argo CD deploys three applications to one minikube cluster. Project 1 stays in its own repository. This repository holds the agent, the LLM server and the monitoring stack.
+
+| Argo CD application | Source | Namespace | What it runs |
+|---|---|---|---|
+| `churn-api` | [Project 1](https://github.com/mohammadomari2005-dev/MLOps-project-1) `k8s/` on `main` | `default` | The churn model behind `POST /predict` |
+| `mos-assistant` ([application.yaml](../argocd/application.yaml)) | `k8s/` on `main` | `mos` | `mos-agent` and `ollama` |
+| `mos-monitoring` ([monitoring.yaml](../argocd/monitoring.yaml)) | `observability/` on `main` | `mos` | Prometheus, Jaeger and Grafana in `mos-monitor` |
+
+Ollama serves `qwen2.5:1.5b` ([MODEL_SELECTION.md](../MODEL_SELECTION.md)) quantized on CPU, with constrained JSON output, so prompts never leave the cluster. The model is stored on the `ollama-cache` PVC, so a restarted pod does not download it again.
+
+| Component | Image | Requests and limits | Why |
+|---|---|---|---|
+| `ollama` | `ollama/ollama:0.6.8` | 500m / 1Gi, limit 2 CPU / 4Gi | Two CPUs matches the cost measurement in [COST.md](../COST.md). The pod used 1.6 GiB at peak, so 4 GiB leaves headroom. One loaded model and one parallel request keep memory predictable. |
+| `mos-agent` | `ghcr.io/ranee60m/mlops_project:f3416ee` | 100m / 128Mi, limit 1 CPU / 512Mi | Stateless HTTP service. It used about 55 MiB and mostly waits on Ollama. |
+
+The probes check different things:
+- **Ollama readiness** runs `ollama show "$MODEL_TAG"`. The pod only receives traffic once the model is installed.
+- **Ollama liveness** uses `/api/version`, which only shows the server process is up.
+- **Agent probes** use `/health`. It does not contact Project 1 or Ollama, so a dependency failure shows up as a 502 or 504 on `/ask`, not as a restart loop.
+
+## Deploy
+
+1. Start minikube and check that Argo CD is running in `argocd` and that a default storage class exists.
+2. If `churn-api` is not deployed yet, apply Project 1's `argocd/application.yaml`.
+3. Run `kubectl --context minikube apply -f argocd/application.yaml -f argocd/monitoring.yaml`.
+4. Wait for `kubectl --context minikube -n argocd get applications` to show all three as `Synced` and `Healthy`. The first start downloads a 1.75 GB Ollama image and the 986 MB model, which can take more than 10 minutes.
+5. In separate terminals, run `kubectl -n default port-forward svc/churn-api 8101:80` and `kubectl -n mos port-forward svc/mos-agent 8102:8000`.
+6. Run `python -m scripts.smoke --agent-url http://127.0.0.1:8102 --predict-url http://127.0.0.1:8101/predict`.
+7. For the dashboards, run `kubectl -n mos port-forward svc/mos-monitor 3000:3000 9090:9090 16686:16686`. Grafana is at <http://127.0.0.1:3000/d/mos-ops> and Jaeger at <http://127.0.0.1:16686>. The [runbook](runbook.md) covers the rest.
+
+## Release, demo and rollback
+
+Every merge to `main` that passes the *Evaluate and release* workflow publishes `ghcr.io/ranee60m/mlops_project:<first 7 characters of the SHA>`. To promote one:
+
+1. Create a branch and change the image tag in [k8s/agent.yaml](../k8s/agent.yaml) to the published tag.
+2. Open a pull request. CI runs the tests and the bilingual golden-set gate (`golden-gate`).
+3. Merge it once the check is green. Argo CD polls the repository about every 3 minutes. Click *Refresh* in the Argo CD UI, or run `kubectl -n argocd annotate application mos-assistant argocd.argoproj.io/refresh=normal --overwrite`, to sync now.
+4. Check the live tag with `kubectl -n mos get deploy mos-agent -o jsonpath='{.spec.template.spec.containers[0].image}'` and run the smoke test again.
+
+To roll back, revert the promotion commit on a new branch and merge the reviewed revert. Do not edit the running Deployment. Argo CD's self-heal will undo the change.
+
+## Verification record
+
+On 23 December 2026, on the minikube node (Kubernetes v1.37.0, 12 CPUs, 15.3 GiB allocatable, `standard` storage class), we verified:
+
+- **Dry run.** `kubectl apply --dry-run=server` accepted every object in `k8s/` and both Argo CD Applications.
+- **Sync from the branch.** Before merge, `mos-assistant` was applied pointing at `feat/mohammad-serving-gitops` and synced revision `59d7b7f`. `churn-api`, `mos-assistant` and `mos-monitoring` all reported `Synced` and `Healthy`.
+- **Problem found.** The first Ollama rollout failed with `exceeded its progress deadline`. The image pull waited behind the other pulls for almost 10 minutes, and the default deadline is 600 seconds. The pod became ready once the pull finished. We set `progressDeadlineSeconds: 1800` in [k8s/ollama.yaml](../k8s/ollama.yaml) so the first start is not reported as failed.
+- **Model.** `ollama list` in the pod showed `qwen2.5:1.5b` with digest `65ec06548149`, the same digest that was benchmarked.
+- **Smoke test.** It passed in both languages against agent image `f3416ee` and predictor `c9b2b62`. The Arabic request returned `support` with probability 0.827. The English request returned `billing`.
+- **Latency.** 16/16 correct, mean 1.98 s per request with the compact prompt ([reports/models/minikube.json](../reports/models/minikube.json)).
+- **Monitoring.** Prometheus scraped `mos-agent` as `up` and counted the requests. Jaeger listed the `mos-agent` service. Rules `MosAvailabilityLow` and `MosScrapeDown` were loaded. The Grafana dashboard `mos-ops` returned HTTP 200.
