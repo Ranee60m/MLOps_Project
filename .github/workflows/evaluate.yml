@@ -53,8 +53,26 @@ jobs:
           path: gate-result.json
           if-no-files-found: warn
 
+  manifests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      KUBECONFORM_VERSION: v0.8.0
+      ARGO_SCHEMAS: https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate Kubernetes and Argo CD manifests
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz" | tar -xz -C "$RUNNER_TEMP" kubeconform
+          kc="$RUNNER_TEMP/kubeconform -strict -summary -schema-location default"
+          $kc -schema-location "$ARGO_SCHEMAS" k8s/ argocd/
+          kubectl kustomize observability | $kc -
+
   publish:
-    needs: golden-gate
+    needs: [golden-gate, manifests]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
