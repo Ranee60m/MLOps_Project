@@ -1,0 +1,80 @@
+rule_files: [rules.yml]
+evaluation_interval: 15s
+tests:
+  # 90% success with enough traffic fires after one minute.
+  - interval: 15s
+    input_series:
+      - series: 'mos_requests_total{result="success"}'
+        values: '0+9x12'
+      - series: 'mos_requests_total{result="error"}'
+        values: '0+1x12'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: MosAvailabilityLow
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "Under 99% success over 30 minutes. Look at tool.predict and llm.chat."
+  # Rejected inputs are the caller's mistake and never count against the SLO.
+  - interval: 15s
+    input_series:
+      - series: 'mos_requests_total{result="success"}'
+        values: '0+9x12'
+      - series: 'mos_requests_total{result="error"}'
+        values: '0+0x12'
+      - series: 'mos_requests_total{result="rejected"}'
+        values: '0+10x12'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: MosAvailabilityLow
+        exp_alerts: []
+  # Every call fails, but under 20 eligible calls is too little evidence to alert.
+  - interval: 15s
+    input_series:
+      - series: 'mos_requests_total{result="success"}'
+        values: '0+0x12'
+      - series: 'mos_requests_total{result="error"}'
+        values: '0+1x12'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: MosAvailabilityLow
+        exp_alerts: []
+  # The agent stops answering scrapes.
+  - interval: 15s
+    input_series:
+      - series: 'up{job="mos-agent"}'
+        values: '1x4 0x8'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: MosScrapeDown
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: MosScrapeDown
+        exp_alerts:
+          - exp_labels: {severity: warning, job: mos-agent}
+            exp_annotations:
+              summary: "Prometheus cannot scrape the agent. Check the mos-agent pod and service."
+  # High-risk share moves from 50% to 75% between two 30-minute windows.
+  - interval: 1m
+    input_series:
+      - series: 'mos_scores_total{band="high"}'
+        values: '0+1x30 33+3x29'
+      - series: 'mos_scores_total{band="low"}'
+        values: '0+1x60'
+    promql_expr_test:
+      - expr: round(mos:drift30m, 0.01)
+        eval_time: 60m
+        exp_samples:
+          - labels: '{}'
+            value: 0.25
+  # Fewer than 20 scores per window leaves the drift panel blank.
+  - interval: 1m
+    input_series:
+      - series: 'mos_scores_total{band="high"}'
+        values: '0x60'
+      - series: 'mos_scores_total{band="low"}'
+        values: '0+0.5x60'
+    promql_expr_test:
+      - expr: mos:drift30m
+        eval_time: 60m
+        exp_samples: []

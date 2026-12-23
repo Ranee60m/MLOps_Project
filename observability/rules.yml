@@ -1,0 +1,23 @@
+groups:
+  - name: mos-availability
+    rules:
+      - record: mos:eligible30m
+        expr: sum(increase(mos_requests_total{result=~"success|error"}[30m]))
+      - record: mos:availability30m
+        expr: (sum(increase(mos_requests_total{result="success"}[30m])) / mos:eligible30m) and (mos:eligible30m > 0)
+      - record: mos:high_risk_share30m
+        expr: sum(increase(mos_scores_total{band="high"}[30m])) / (sum(increase(mos_scores_total[30m])) >= 20)
+      - record: mos:drift30m
+        expr: abs(mos:high_risk_share30m - mos:high_risk_share30m offset 30m)
+      - alert: MosAvailabilityLow
+        expr: mos:availability30m < 0.99 and mos:eligible30m >= 20
+        for: 1m
+        labels: {severity: warning}
+        annotations:
+          summary: "Under 99% success over 30 minutes. Look at tool.predict and llm.chat."
+      - alert: MosScrapeDown
+        expr: up{job="mos-agent"} == 0
+        for: 1m
+        labels: {severity: warning}
+        annotations:
+          summary: "Prometheus cannot scrape the agent. Check the mos-agent pod and service."

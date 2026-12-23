@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 
 from .contracts import Advice, Ask, Customer, Generation, Prediction
 from .playbook import ACTIONS, TOPICS, retrieve
+from .telemetry import record_score, record_usage, trace_step
 
 
 @dataclass(frozen=True)
@@ -100,10 +101,20 @@ async def choose(client: httpx.AsyncClient, cfg: Settings, payload: dict) -> tup
 
 
 async def advise(client: httpx.AsyncClient, cfg: Settings, ask: Ask, *, compact=True) -> Advice:
-    prediction = await predict(client, cfg, ask.customer)
-    ids = retrieve(ask.customer, prediction.churn_probability)
+    with trace_step("tool.predict") as span:
+        prediction = await predict(client, cfg, ask.customer)
+        span.set_attribute("model.version", prediction.model_version)
+    record_score(prediction.churn_probability)  # Before the LLM call, which can still fail.
+    with trace_step("retrieval.playbook") as span:
+        ids = retrieve(ask.customer, prediction.churn_probability)
+        span.set_attribute("retrieval.action_ids", ids)
     payload = chat_payload(ask, prediction, ids, cfg.model, compact=compact)
-    action, generation = await choose(client, cfg, payload)
+    with trace_step("llm.chat") as span:
+        span.set_attribute("gen_ai.request.model", cfg.model)
+        action, generation = await choose(client, cfg, payload)
+        span.set_attribute("gen_ai.usage.input_tokens", generation.prompt_eval_count)
+        span.set_attribute("gen_ai.usage.output_tokens", generation.eval_count)
+    record_usage(generation)
     return Advice(
         **prediction.model_dump(),
         answer=ACTIONS[action][ask.language],
