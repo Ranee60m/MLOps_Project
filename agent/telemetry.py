@@ -54,6 +54,8 @@ async def observe(request, call_next):
     started = perf_counter()
     outcome = "error"
     with ACTIVE.track_inprogress(), trace_step("POST /ask") as span:
+        trace_id = format(span.get_span_context().trace_id, "032x")
+        request.state.trace_id = trace_id  # Read by the handler for unexpected errors.
         try:
             response = await call_next(request)
             status = response.status_code
@@ -62,14 +64,17 @@ async def observe(request, call_next):
                 span.set_status(StatusCode.ERROR)
             else:
                 outcome = "rejected" if status >= 400 else "success"
-            response.headers["X-Trace-ID"] = format(span.get_span_context().trace_id, "032x")
+            response.headers["X-Trace-ID"] = trace_id
             return response
         finally:
             REQUESTS.labels(outcome).inc()
             LATENCY.observe(perf_counter() - started)
 
 
-def record_usage(probability, generation):
+def record_score(probability):
+    SCORES.labels("high" if probability >= 0.5 else "low").inc()
+
+
+def record_usage(generation):
     TOKENS.labels("input").inc(generation.prompt_eval_count)
     TOKENS.labels("output").inc(generation.eval_count)
-    SCORES.labels("high" if probability >= 0.5 else "low").inc()

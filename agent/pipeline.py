@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 
 from .contracts import Advice, Ask, Customer, Generation, Prediction
 from .playbook import ACTIONS, TOPICS, retrieve
-from .telemetry import record_usage, trace_step
+from .telemetry import record_score, record_usage, trace_step
 
 
 @dataclass(frozen=True)
@@ -104,6 +104,7 @@ async def advise(client: httpx.AsyncClient, cfg: Settings, ask: Ask, *, compact=
     with trace_step("tool.predict") as span:
         prediction = await predict(client, cfg, ask.customer)
         span.set_attribute("model.version", prediction.model_version)
+    record_score(prediction.churn_probability)  # Before the LLM call, which can still fail.
     with trace_step("retrieval.playbook") as span:
         ids = retrieve(ask.customer, prediction.churn_probability)
         span.set_attribute("retrieval.action_ids", ids)
@@ -113,7 +114,7 @@ async def advise(client: httpx.AsyncClient, cfg: Settings, ask: Ask, *, compact=
         action, generation = await choose(client, cfg, payload)
         span.set_attribute("gen_ai.usage.input_tokens", generation.prompt_eval_count)
         span.set_attribute("gen_ai.usage.output_tokens", generation.eval_count)
-    record_usage(prediction.churn_probability, generation)
+    record_usage(generation)
     return Advice(
         **prediction.model_dump(),
         answer=ACTIONS[action][ask.language],

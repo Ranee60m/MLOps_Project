@@ -19,6 +19,8 @@ $env:OTEL_EXPORTER_OTLP_TRACES_ENDPOINT = "http://127.0.0.1:4318/v1/traces"
 python -m uvicorn agent.main:app --host 127.0.0.1 --port 8000
 ```
 
+Docker Desktop lets the containers reach an agent bound to 127.0.0.1. With Docker Engine on Linux, bind the agent to an address the containers can reach, such as the Docker bridge IP.
+
 In a second terminal, send traffic and open <http://127.0.0.1:3000/d/mos-ops>.
 
 ```powershell
