@@ -51,23 +51,23 @@
   <img alt="HTTPX2" src="https://img.shields.io/badge/HTTPX2-335F85?style=for-the-badge&amp;logo=pypi&amp;logoColor=white">
   <img alt="TestClient" src="https://img.shields.io/badge/TestClient-496299?style=for-the-badge&amp;logo=fastapi&amp;logoColor=white">
   <img alt="Smoke Tests" src="https://img.shields.io/badge/Smoke%20Tests-19747C?style=for-the-badge&amp;logo=pytest&amp;logoColor=white">
-  <img alt="Golden Set" src="https://img.shields.io/badge/Golden%20Set-9C6112?style=for-the-badge&amp;logo=pytest&amp;logoColor=white" title="Golden Set · Planned for Project 2">
+  <img alt="Golden Set" src="https://img.shields.io/badge/Golden%20Set-9C6112?style=for-the-badge&amp;logo=pytest&amp;logoColor=white">
   <img alt="cURL" src="https://img.shields.io/badge/cURL-174B83?style=for-the-badge&amp;logo=curl&amp;logoColor=white">
   <img alt="YAML" src="https://img.shields.io/badge/YAML-A61F3B?style=for-the-badge&amp;logo=yaml&amp;logoColor=white">
   <br>
   <img alt="F1 Score" src="https://img.shields.io/badge/F1%20Score-B2571C?style=for-the-badge&amp;logo=scikitlearn&amp;logoColor=white">
   <img alt="ROC AUC" src="https://img.shields.io/badge/ROC%20AUC-7C467F?style=for-the-badge&amp;logo=scikitlearn&amp;logoColor=white">
-  <img alt="LLM Evaluation" src="https://img.shields.io/badge/LLM%20Evaluation-9B6112?style=for-the-badge&amp;logo=pytest&amp;logoColor=white" title="LLM Evaluation · Planned for Project 2">
-  <img alt="Guardrails" src="https://img.shields.io/badge/Guardrails-5F4585?style=for-the-badge&amp;logo=owasp&amp;logoColor=white" title="Guardrails · Planned for Project 2">
-  <img alt="PII filtering" src="https://img.shields.io/badge/PII%20filtering-425F79?style=for-the-badge&amp;logo=owasp&amp;logoColor=white" title="PII filtering · Planned for Project 2">
-  <img alt="Injection Filter" src="https://img.shields.io/badge/Injection%20Filter-85436A?style=for-the-badge&amp;logo=owasp&amp;logoColor=white" title="Injection Filter · Planned for Project 2">
+  <img alt="LLM Evaluation" src="https://img.shields.io/badge/LLM%20Evaluation-9B6112?style=for-the-badge&amp;logo=pytest&amp;logoColor=white">
+  <img alt="Guardrails" src="https://img.shields.io/badge/Guardrails-5F4585?style=for-the-badge&amp;logo=owasp&amp;logoColor=white">
+  <img alt="PII filtering" src="https://img.shields.io/badge/PII%20filtering-425F79?style=for-the-badge&amp;logo=owasp&amp;logoColor=white">
+  <img alt="Injection Filter" src="https://img.shields.io/badge/Injection%20Filter-85436A?style=for-the-badge&amp;logo=owasp&amp;logoColor=white">
   <br>
   <img alt="Prometheus" src="https://img.shields.io/badge/Prometheus-C64324?style=for-the-badge&amp;logo=prometheus&amp;logoColor=white">
-  <img alt="Grafana" src="https://img.shields.io/badge/Grafana-B94F19?style=for-the-badge&amp;logo=grafana&amp;logoColor=white" title="Grafana · Planned for Project 2">
-  <img alt="OpenTelemetry" src="https://img.shields.io/badge/OpenTelemetry-425674?style=for-the-badge&amp;logo=opentelemetry&amp;logoColor=white" title="OpenTelemetry · Planned for Project 2">
-  <img alt="Jaeger" src="https://img.shields.io/badge/Jaeger-007D83?style=for-the-badge&amp;logo=jaeger&amp;logoColor=white" title="Jaeger · Planned for Project 2">
-  <img alt="Drift" src="https://img.shields.io/badge/Drift-4E5987?style=for-the-badge&amp;logo=grafana&amp;logoColor=white" title="Drift · Planned for Project 2">
-  <img alt="SLO Alerts" src="https://img.shields.io/badge/SLO%20Alerts-A93F36?style=for-the-badge&amp;logo=prometheus&amp;logoColor=white" title="SLO Alerts · Planned for Project 2">
+  <img alt="Grafana" src="https://img.shields.io/badge/Grafana-B94F19?style=for-the-badge&amp;logo=grafana&amp;logoColor=white">
+  <img alt="OpenTelemetry" src="https://img.shields.io/badge/OpenTelemetry-425674?style=for-the-badge&amp;logo=opentelemetry&amp;logoColor=white">
+  <img alt="Jaeger" src="https://img.shields.io/badge/Jaeger-007D83?style=for-the-badge&amp;logo=jaeger&amp;logoColor=white">
+  <img alt="Drift" src="https://img.shields.io/badge/Drift-4E5987?style=for-the-badge&amp;logo=grafana&amp;logoColor=white">
+  <img alt="SLO Alerts" src="https://img.shields.io/badge/SLO%20Alerts-A93F36?style=for-the-badge&amp;logo=prometheus&amp;logoColor=white">
   <img alt="FinOps" src="https://img.shields.io/badge/FinOps-176750?style=for-the-badge&amp;logo=linuxfoundation&amp;logoColor=white">
 </p>
 
@@ -89,20 +89,22 @@ Project 2 calls that service over HTTP. Training and model artifacts stay in the
 
 A support agent asks, “The customer has called three times. What should we do next?” The assistant gets a churn score from Project 1, retrieves eligible actions and asks a local language model to select one. It returns the original probability, the model version and a suggested response in Arabic or English. The assistant cannot change an account, place a call or issue a discount.
 
-[Architecture and request flow](docs/architecture.md) · [Run locally](#run-project-2-locally) · [API](#api) · [Cost measurements](COST.md) · [Team work](#team-work)
+[Architecture and request flow](docs/architecture.md) · [Run locally](#run-project-2-locally) · [API](#api) · [Cost measurements](COST.md) · [Evaluation](docs/evaluation.md) · [Monitoring](docs/runbook.md)
 
-### Current scope
+### Evaluation and monitoring
 
-The API, bilingual playbook, Project 1 integration, Ollama client, Docker image definition, tests and paired cost experiment run locally. The deployment, independent evaluation gate, expanded guardrails, monitoring and final model comparison are assigned below. Use synthetic data during development. The current input checks cover structure, types, lengths and ranges. PII and prompt-injection filtering are pending.
+[GitHub Actions](.github/workflows/evaluate.yml) runs the tests and the bilingual [golden-set evaluation](docs/evaluation.md) on pull requests to `main` and on pushes to `main`. The `golden-gate` check must pass before merging. After a successful check on `main`, the workflow builds the Docker image, checks its health and publishes it to GHCR.
+
+Each `POST /ask` response includes an `X-Trace-ID` header. Use it to find the request in Jaeger when trace export is enabled. The [monitoring runbook](docs/runbook.md) explains how to view latency, errors, token usage and prediction drift in Grafana and investigate Prometheus alerts.
 
 ### How a request works
 
-1. [FastAPI](agent/main.py) validates the language, question and five customer fields. Invalid requests stop before either network call.
+1. [FastAPI](agent/main.py) validates the language, question and five customer fields. [Guardrails](agent/guardrails.py) reject common email addresses, phone numbers and instruction-override patterns before either network call. Use synthetic data for testing.
 2. [The prediction tool](agent/pipeline.py) posts only those five fields to Project 1. A failed tool call stops the request.
 3. [The playbook](agent/playbook.py) filters actions by service type, previous contacts and predicted risk. Ollama sees the question, score and short labels for the available actions.
 4. Ollama returns one action ID using a constrained JSON response. The server checks that ID against the retrieved set and renders the approved text in the requested language. The probability and model version come directly from Project 1.
 
-Ollama supports local CPU inference, quantized models and schema-constrained output. This makes it practical to test on a laptop without sending prompts to a hosted LLM. We tested `qwen2.5:1.5b` locally. The final cluster model should follow the Lab 6 hardware check and the team's two-model comparison.
+Ollama supports local CPU inference, quantized models and schema-constrained output. This makes it practical to test on a laptop without sending prompts to a hosted LLM. We tested `qwen2.5:1.5b` locally. For cluster deployment, choose a model using the Lab 6 hardware check and a comparison of two candidates.
 
 ### Run Project 2 locally
 
@@ -162,6 +164,7 @@ The [smoke test](scripts/smoke.py) calls both live services. It compares the sco
 | Endpoint | Behavior |
 |---|---|
 | `GET /health` | Local liveness and configured LLM tag. Does not contact dependencies. |
+| `GET /metrics` | Expose request counts, latency, in-flight requests, token usage and churn risk bands for Prometheus. |
 | `POST /ask` | Return a recommendation with the original churn score, action IDs, model identifiers and token counts. |
 
 Use [the Arabic request](examples/request-ar.json) or [the English request](examples/request-en.json). The top-level keys are `language` (`ar` or `en`), `question` (1–300 characters, nonblank) and `customer`. All fields are required. Extra keys are rejected.
@@ -195,7 +198,7 @@ A `422` indicates invalid input. A `502` means a dependency failed or returned a
 
 Set variables before starting the API. In PowerShell, for example, use `$env:OLLAMA_MODEL = "qwen2.5:1.5b"`.
 
-| Variable | Local default | Planned minikube value |
+| Variable | Local default | Example minikube value |
 |---|---|---|
 | `PREDICT_URL` | `http://127.0.0.1:8101/predict` | `http://churn-api.default.svc.cluster.local/predict` |
 | `OLLAMA_URL` | `http://127.0.0.1:11434` | `http://ollama.mos.svc.cluster.local:11434` |
@@ -226,18 +229,13 @@ With both dependencies running, reproduce the paired measurement using a separat
 python -m scripts.benchmark --model qwen2.5:1.5b --hourly-usd 0.10 --repeats 2 --out reports/local-run.json
 ```
 
-In the final tuning run, short labels reduced mean input tokens from 198.25 to 128 and mean elapsed time from 4.09 to 2.11 seconds. Both variants chose the expected action in all 16 trials. [COST.md](COST.md) explains the earlier Arabic failure, the sample size, measured latency and assumed machine price. Independent release evaluation is a separate work item.
+In the final tuning run, short labels reduced mean input tokens from 198.25 to 128 and mean elapsed time from 4.09 to 2.11 seconds. Both variants chose the expected action in all 16 trials. [COST.md](COST.md) explains the earlier Arabic failure, the sample size, measured latency and assumed machine price. The [release gate](evaluation/gate.py) uses a separate set of eight questions.
 
-### Team work
+### Branch reference
 
-Each member owns approximately one quarter of the engineering effort. The split covers implementation, verification, documentation and a live demonstration. The table describes ownership, not a record of completed commits.
-
-| Owner | Branch | Deliverables |
-|---|---|---|
-| Raneem | `main` | Agent, Project 1 tool, retrieval, Ollama integration, API tests, Dockerfile, architecture and measured cost experiment |
-| Mohammad | `feat/mohammad-serving-gitops` | Lab 6 model check, Ollama and agent on minikube, Argo CD, deployment guide and two-model selection memo |
-| Hadeel | `feat/hadeel-evaluation-guardrails` | PII and injection filters, input limits, bilingual golden set, regression gate in CI and image publication after success |
-| Ali | `feat/ali-observability-slo` | Tool, retrieval and LLM traces, Prometheus metrics, Grafana dashboard, drift indicator, SLO alert and incident runbook |
-
-
-
+| Area | Branch |
+|---|---|
+| Integration | `main` |
+| Serving and GitOps | `feat/mohammad-serving-gitops` |
+| Evaluation and guardrails | `feat/hadeel-evaluation-guardrails` |
+| Observability and SLOs | `feat/ali-observability-slo` |
