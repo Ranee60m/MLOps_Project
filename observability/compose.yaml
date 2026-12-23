@@ -1,0 +1,40 @@
+# Local rehearsal of monitor.yaml for a laptop without minikube. Same images and config files.
+# The three containers share one network namespace, as they do in the pod.
+# Run the agent on the host at port 8000 so the cluster scrape target resolves to it.
+name: mos-monitor
+services:
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=6h
+    extra_hosts: ["mos-agent.mos.svc.cluster.local:host-gateway"]
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./rules.yml:/etc/prometheus/rules.yml:ro
+    ports:
+      - 127.0.0.1:9090:9090
+      - 127.0.0.1:3000:3000
+      - 127.0.0.1:16686:16686
+      - 127.0.0.1:4318:4318
+    mem_limit: 384m
+  jaeger:
+    image: jaegertracing/all-in-one:1.62.0
+    network_mode: service:prometheus
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+      MEMORY_MAX_TRACES: "5000"
+    mem_limit: 256m
+  grafana:
+    image: grafana/grafana:11.6.0
+    network_mode: service:prometheus
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_SECURITY_DISABLE_INITIAL_ADMIN_CREATION: "true"
+    volumes:
+      - ./datasources.yml:/etc/grafana/provisioning/datasources/mos.yml:ro
+      - ./provider.yml:/etc/grafana/provisioning/dashboards/mos.yml:ro
+      - ./dashboard.json:/var/lib/grafana/dashboards/dashboard.json:ro
+    mem_limit: 384m

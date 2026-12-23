@@ -1,0 +1,56 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: mos-monitor}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: mos-monitor}
+  template:
+    metadata:
+      labels: {app: mos-monitor}
+    spec:
+      automountServiceAccountToken: false
+      volumes:
+        - name: config
+          configMap: {name: monitor-config}
+      containers:
+        - name: prometheus
+          image: prom/prometheus:v3.5.0
+          args: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.path=/prometheus", "--storage.tsdb.retention.time=6h"]
+          volumeMounts:
+            - {name: config, mountPath: /etc/prometheus, readOnly: true}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 384Mi}
+        - name: jaeger
+          image: jaegertracing/all-in-one:1.62.0
+          env:
+            - {name: COLLECTOR_OTLP_ENABLED, value: "true"}
+            - {name: MEMORY_MAX_TRACES, value: "5000"}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 256Mi}
+        - name: grafana
+          image: grafana/grafana:11.6.0
+          env:
+            - {name: GF_AUTH_ANONYMOUS_ENABLED, value: "true"}
+            - {name: GF_AUTH_ANONYMOUS_ORG_ROLE, value: Viewer}
+            - {name: GF_SECURITY_DISABLE_INITIAL_ADMIN_CREATION, value: "true"}
+          volumeMounts:
+            - {name: config, subPath: datasources.yml, mountPath: /etc/grafana/provisioning/datasources/mos.yml}
+            - {name: config, subPath: provider.yml, mountPath: /etc/grafana/provisioning/dashboards/mos.yml}
+            - {name: config, mountPath: /var/lib/grafana/dashboards, readOnly: true}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 384Mi}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: mos-monitor}
+spec:
+  selector: {app: mos-monitor}
+  ports:
+    - {name: grafana, port: 3000}
+    - {name: traces, port: 16686}
+    - {name: otlp-http, port: 4318}
+    - {name: prometheus, port: 9090}
