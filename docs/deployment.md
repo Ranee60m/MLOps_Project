@@ -39,6 +39,8 @@ Every merge to `main` that passes the *Evaluate and release* workflow publishes 
 3. Merge it once the check is green. Argo CD polls the repository about every 3 minutes. Click *Refresh* in the Argo CD UI, or run `kubectl -n argocd annotate application mos-assistant argocd.argoproj.io/refresh=normal --overwrite`, to sync now.
 4. Check the live tag with `kubectl -n mos get deploy mos-agent -o jsonpath='{.spec.template.spec.containers[0].image}'` and run the smoke test again.
 
+The `manifests` job in the [workflow](../.github/workflows/evaluate.yml) runs [kubeconform](https://github.com/yannh/kubeconform) in strict mode. It checks `k8s/`, both Argo CD Applications (against the Argo CD schema), and the rendered `observability/` kustomization. Images are published only when this job and `golden-gate` both pass.
+
 To roll back, revert the promotion commit on a new branch and merge the reviewed revert. Do not edit the running Deployment. Argo CD's self-heal will undo the change.
 
 ## Verification record
@@ -52,3 +54,19 @@ On 23 December 2026, on the minikube node (Kubernetes v1.37.0, 12 CPUs, 15.3 GiB
 - **Smoke test.** It passed in both languages against agent image `f3416ee` and predictor `c9b2b62`. The Arabic request returned `support` with probability 0.827. The English request returned `billing`.
 - **Latency.** 16/16 correct, mean 1.98 s per request with the compact prompt ([reports/models/minikube.json](../reports/models/minikube.json)).
 - **Monitoring.** Prometheus scraped `mos-agent` as `up` and counted the requests. Jaeger listed the `mos-agent` service. Rules `MosAvailabilityLow` and `MosScrapeDown` were loaded. The Grafana dashboard `mos-ops` returned HTTP 200.
+
+## Fault rehearsal on minikube
+
+On 23 December 2026 we rehearsed the demo fault on the cluster, following the [runbook](runbook.md). The agent and the monitoring stack were reached through port-forwards.
+
+| Step | Observed |
+|---|---|
+| 7 healthy requests with `scripts.traffic` | All 200 |
+| Pause auto-sync on `mos-assistant` and run `kubectl -n mos scale deploy ollama --replicas=0`. Without the pause, self-heal undoes the change within seconds. | Ollama pod deleted |
+| 24 requests, plus one English request | All 502 with `{"detail":"ollama failed"}` |
+| Jaeger trace of the failed request | `tool.predict` (6 ms) and `retrieval.playbook` succeeded. `llm.chat` failed after about 1 s, and `POST /ask` is marked as an error. The fault is in Ollama, not Project 1. |
+| Availability recording rule | Fell to about 27% |
+| `MosAvailabilityLow` | Pending, then firing about 95 seconds after the first failure |
+| Re-apply `argocd/application.yaml` to turn auto-sync back on | Self-heal restored `replicas: 1` from Git. The model was still on the PVC, so the first request returned 200 about 14 seconds later, with spans `POST /ask`, `tool.predict`, `retrieval.playbook` and `llm.chat`. |
+
+The fix comes from Git, not from a manual `kubectl scale`. As in the runbook, the alert keeps firing until the failed requests leave the 30-minute window.
