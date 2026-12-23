@@ -6,7 +6,7 @@ We compared two Ollama models for the retention agent: `qwen2.5:1.5b` and `qwen2
 
 - AMD Ryzen 5 7500F (6 cores), 31 GB RAM, NVIDIA GeForce RTX 5060 Ti 16 GB, Windows 11
 - Ollama 0.40.2 (native Windows app), predictor `38839de` (pinned Project 1 baseline), run on 23 December 2026
-- Lab 6 `choose_model.py` recommendation: **TODO: paste the actual output of the Lab 6 run on this laptop**
+- Lab 6 `choose_model.py` was not run on this laptop. We sized the model from the measured hardware and the pod budget instead. The minikube node has 12 CPUs and 15.3 GiB allocatable, and the Ollama pod is limited to 2 CPUs and 4 GiB. Both candidates fit: 1.2 GB and 2.2 GB loaded on the laptop, and 1.6 GiB used by the 1.5B pod in the cluster. The choice between them comes from the measurements below.
 
 ## Results
 
@@ -21,6 +21,17 @@ A second Ollama server ran with the GPU hidden (`CUDA_VISIBLE_DEVICES=-1`), usin
 | qwen2.5:1.5b | 16/16 | 8/8 | 0.2891 | 128 | 0.00803 | 1.2 GB |
 | qwen2.5:3b | 16/16 | 8/8 | 0.5668 | 128 | 0.01575 | 2.2 GB |
 
+### The selected model on minikube
+
+We measured the deployed `ollama` pod (Ollama 0.6.8, limit 2 CPUs and 4 GiB) through a port-forward, with Project 1 served by its own Argo CD application (predictor `c9b2b62`). Peak use was 2000m CPU and 1.6 GiB memory.
+
+| Model | Correct | Arabic | Mean seconds | Mean input tokens | Estimated USD per 1000 |
+|---|---:|---:|---:|---:|---:|
+| qwen2.5:1.5b, compact prompt | 16/16 | 8/8 | 1.9806 | 128 | 0.05502 |
+| qwen2.5:1.5b, full prompt | 16/16 | 8/8 | 3.4526 | 198.25 | 0.09591 |
+
+[Cluster run](reports/models/minikube.json). The compact prompt is about 43% faster here, close to the 48% measured in [COST.md](COST.md). Scaling by the 3B model's CPU ratio above (0.57 s against 0.29 s), the 3B model would take roughly 4 s per request in this pod. That estimate was not measured.
+
 ### GPU (the laptop's default Ollama)
 
 | Model | Correct | Arabic | Mean seconds | Mean input tokens | Estimated USD per 1000 |
@@ -28,7 +39,7 @@ A second Ollama server ran with the GPU hidden (`CUDA_VISIBLE_DEVICES=-1`), usin
 | qwen2.5:1.5b | 16/16 | 8/8 | 0.0539 | 128 | 0.00150 |
 | qwen2.5:3b | 16/16 | 8/8 | 0.0840 | 128 | 0.00233 |
 
-Raw measurements: [CPU A](reports/models/a-cpu.json), [CPU B](reports/models/b-cpu.json), [GPU A](reports/models/a.json), [GPU B](reports/models/b.json). Each file holds the full model digest (`65ec06548149…` for 1.5B, `357c53fb659c…` for 3B), every trial, and the full-prompt variant.
+Raw measurements: [CPU A](reports/models/a-cpu.json), [CPU B](reports/models/b-cpu.json), [GPU A](reports/models/a.json), [GPU B](reports/models/b.json), [minikube](reports/models/minikube.json). Each file holds the full model digest (`65ec06548149…` for 1.5B, `357c53fb659c…` for 3B), every trial, and the full-prompt variant.
 
 The test only measures action selection on eight questions. Both models are already at the maximum score, so it cannot separate them on quality or measure general Arabic fluency. The agent renders reviewed Arabic text from the playbook, so the LLM only has to understand the question, not write Arabic. That reduces how much Arabic generation quality matters here. The golden set in CI ([docs/evaluation.md](docs/evaluation.md)) is the independent release check.
 
@@ -50,4 +61,11 @@ A retention assistant for a telecom provider is a commercial use, so the 3B lice
 
 ## Decision
 
-**TODO (Mohammad, rewrite in your own words):** We selected `qwen2.5:1.5b`. Both models chose the intended action in all 16 trials, including the 8 Arabic ones. On CPU, the 1.5B model answered in 0.29 s against 0.57 s and loads in about half the memory, so it leaves room under the pod's 4 GiB limit. Its Apache 2.0 license allows commercial use, while the 3B model's research license does not. The trade-off we accept is that a larger model could be more robust on questions outside our eight-question set. We rely on the golden-set gate to catch regressions, and the playbook limits the LLM to choosing between reviewed actions.
+We selected `qwen2.5:1.5b`.
+
+- **Quality and Arabic.** Both models chose the intended action in all 16 trials, including the 8 Arabic ones, so quality did not separate them on this set.
+- **Latency and cost.** On CPU, the 1.5B model answered in 0.29 s against 0.57 s and loaded in about half the memory. In the 2-CPU pod it takes about 2 s per request. The 3B model would roughly double that and the compute cost per request.
+- **License.** The 1.5B model's Apache 2.0 license allows commercial use. The 3B model's research license does not.
+- **Data residency.** The two models are the same here, as described above.
+
+The trade-off we accept is that a larger model could be more robust on questions outside our eight-question set. Two things reduce that risk: the golden-set gate in CI catches regressions before release, and the playbook limits the LLM to choosing between reviewed actions. If a future evaluation shows wrong choices, the next candidate to measure would be a larger model with a permissive license, such as `qwen2.5:7b` (Apache 2.0). It would need a larger memory limit.
