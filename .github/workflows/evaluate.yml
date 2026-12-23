@@ -58,7 +58,10 @@ jobs:
     timeout-minutes: 10
     env:
       KUBECONFORM_VERSION: v0.8.0
-      ARGO_SCHEMAS: https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json
+      # Schemas are pinned to fixed commits and to the cluster's Kubernetes version, so results change only when this file does.
+      KUBERNETES_VERSION: 1.37.0
+      K8S_SCHEMAS: https://raw.githubusercontent.com/yannh/kubernetes-json-schema/d1c4696e4196b30341bd6831f1eaead0585ce936/{{.NormalizedKubernetesVersion}}-standalone{{.StrictSuffix}}/{{.ResourceKind}}{{.KindSuffix}}.json
+      ARGO_SCHEMAS: https://raw.githubusercontent.com/datreeio/CRDs-catalog/949aa8790a8382b195262b7b0655f7c91989fb62/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json
     steps:
       - uses: actions/checkout@v4
         with:
@@ -67,7 +70,7 @@ jobs:
         run: |
           set -euo pipefail
           curl -fsSL "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz" | tar -xz -C "$RUNNER_TEMP" kubeconform
-          kc="$RUNNER_TEMP/kubeconform -strict -summary -schema-location default"
+          kc="$RUNNER_TEMP/kubeconform -strict -summary -kubernetes-version $KUBERNETES_VERSION -schema-location $K8S_SCHEMAS"
           $kc -schema-location "$ARGO_SCHEMAS" k8s/ argocd/
           kubectl kustomize observability | $kc -
 
