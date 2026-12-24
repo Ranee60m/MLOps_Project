@@ -1,12 +1,30 @@
 # Model selection
 
-We compared two Ollama models for the retention agent: `qwen2.5:1.5b` and `qwen2.5:3b`. Both chose the intended action in every trial, in Arabic and English. On CPU, which is what the minikube pod gets, the 1.5B model was about twice as fast, used about half the memory, and has a permissive license. **We selected `qwen2.5:1.5b`.**
+We compared two Ollama models for the retention agent: `qwen2.5:1.5b` and `qwen2.5:3b`. Both selected the intended action in every compact-prompt benchmark trial, in Arabic and English. On CPU, which is what the minikube pod gets, the 1.5B model was about twice as fast, used about half the memory, and has a permissive license. **We selected `qwen2.5:1.5b`.**
 
 ## Test machine
 
 - AMD Ryzen 5 7500F (6 cores), 31 GB RAM, NVIDIA GeForce RTX 5060 Ti 16 GB, Windows 11
 - Ollama 0.40.2 (native Windows app), predictor `38839de` (pinned Project 1 baseline), run on 23 December 2026
-- Lab 6 `choose_model.py` was not run on this laptop. We sized the model from the measured hardware and the pod budget instead. The minikube node has 12 CPUs and 15.3 GiB allocatable, and the Ollama pod is limited to 2 CPUs and 4 GiB. Both candidates fit: 1.2 GB and 2.2 GB loaded on the laptop, and 1.6 GiB used by the 1.5B pod in the cluster. The choice between them comes from the measurements below.
+- The minikube node has 12 CPUs and 15.3 GiB allocatable. The Ollama pod is limited to 2 CPUs and 4 GiB.
+
+## CPU model recommendation
+
+On 24 December 2026 we ran the [original model chooser](https://github.com/Ranee60m/ai381-portfolio/blob/93bd016cc7dd08e26a7c73563b071ffeecaf28f6/lab6/llm/choose_model.py) in a separate Linux workspace. The default check detected no NVIDIA GPU. Both the default and the explicit CPU check returned `qwen2.5:3b`. The memory reading describes the workspace host. The Windows benchmark laptop and the minikube pod have different resources.
+
+```text
+$ python -m llm.choose_model
+Your laptop: no NVIDIA GPU found, 10 GB of memory.
+Chosen: qwen2.5:3b (CPU), saved in llm/.env
+
+$ python -m llm.choose_model --cpu
+Your laptop: CPU chosen with --cpu, 10 GB of memory.
+Chosen: qwen2.5:3b (CPU), saved in llm/.env
+```
+
+The chooser recommends a model by hardware class. Our [deployment](k8s/ollama.yaml) uses `qwen2.5:1.5b`, which differs from the CPU recommendation. On the same 16 CPU trials, both candidates selected all 16 actions correctly. The 1.5B model took 0.2891 s per request against 0.5668 s for 3B, used less memory and has a more permissive license. Only 1.5B has a recorded minikube benchmark.
+
+To reproduce the hardware check on the demo laptop, run the two commands above from the pinned portfolio's `lab6` directory in a disposable checkout. The chooser writes `llm/.env` there. Record the automatic and CPU choices separately because the pod uses CPU even when the laptop has a GPU.
 
 ## Results
 
