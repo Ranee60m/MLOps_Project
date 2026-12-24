@@ -11,12 +11,21 @@ permissions:
 
 jobs:
   golden-gate:
+    # A skipped dependency can count as passing in branch protection.
+    # Run the required check even on manifest failure and fail it explicitly.
+    needs: manifests
+    if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
       OLLAMA_MODEL: qwen2.5:1.5b
       GIT_SHA: 38839de9cbc689427cbc35e581d7e10a1bbbf435
     steps:
+      - name: Require successful manifest validation
+        if: needs.manifests.result != 'success'
+        run: |
+          echo "::error::Manifest validation did not pass. See the manifests job."
+          exit 1
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -27,6 +36,7 @@ jobs:
         run: |
           python -m pip install -r requirements-dev.txt
           python -m ruff check .
+          python -m ruff format --check .
           python -m pytest -q
       - name: Start the pinned prediction service and local LLM
         run: |

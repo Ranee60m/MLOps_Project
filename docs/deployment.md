@@ -30,13 +30,25 @@ The probes check different things:
 6. Run `python -m scripts.smoke --agent-url http://127.0.0.1:8102 --predict-url http://127.0.0.1:8101/predict`.
 7. For the dashboards, run `kubectl -n mos port-forward svc/mos-monitor 3000:3000 9090:9090 16686:16686`. Grafana is at <http://127.0.0.1:3000/d/mos-ops> and Jaeger at <http://127.0.0.1:16686>. The [runbook](runbook.md) covers the rest.
 
+## Verify the live applications after a merge
+
+From the Project 2 repository root on the laptop running minikube, use Python 3.12 with Git and kubectl on the path.
+
+```sh
+python -m scripts.check_deployment
+```
+
+This [read-only check](../scripts/check_deployment.py) reads the three Applications in the `argocd` namespace using the `minikube` context. It checks each source repository, directory, destination namespace and branch. A passing result requires `main`, `Synced`, `Healthy` and the current Git commit for each repository. The Git revision and the deployed Docker image tag can differ because the image is promoted separately.
+
+Keep the timestamp and three output lines as evidence. A nonzero exit means a mismatch or an unavailable service. If Argo CD is still reconciling, wait for its next refresh and run the check again. If a row shows a feature branch, check the live Application's target revision against the manifest in Git. Run the bilingual smoke test in step 6 to verify the application responses.
+
 ## Release, demo and rollback
 
 Every merge to `main` that passes the *Evaluate and release* workflow publishes `ghcr.io/ranee60m/mlops_project:<first 7 characters of the SHA>`. To promote one:
 
 1. Create a branch and change the image tag in [k8s/agent.yaml](../k8s/agent.yaml) to the published tag.
-2. Open a pull request. CI runs the tests and the bilingual golden-set gate (`golden-gate`).
-3. Merge it once the check is green. Argo CD polls the repository about every 3 minutes. Click *Refresh* in the Argo CD UI, or run `kubectl -n argocd annotate application mos-assistant argocd.argoproj.io/refresh=normal --overwrite`, to sync now.
+2. Open a pull request. CI validates the manifests, then runs lint, formatting, tests and the bilingual evaluation.
+3. Merge it once `manifests` and `golden-gate` both pass. Argo CD polls the repository about every 3 minutes. Click *Refresh* in the Argo CD UI, or run `kubectl -n argocd annotate application mos-assistant argocd.argoproj.io/refresh=normal --overwrite`, to sync now.
 4. Check the live tag with `kubectl -n mos get deploy mos-agent -o jsonpath='{.spec.template.spec.containers[0].image}'` and run the smoke test again.
 
 The `manifests` job in the [workflow](../.github/workflows/evaluate.yml) runs [kubeconform](https://github.com/yannh/kubeconform) in strict mode. It checks `k8s/`, both Argo CD Applications (against the Argo CD schema), and the rendered `observability/` kustomization. Images are published only when this job and `golden-gate` both pass.
