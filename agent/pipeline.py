@@ -23,7 +23,7 @@ class Settings:
         return cls(
             os.getenv("PREDICT_URL", "http://127.0.0.1:8101/predict"),
             os.getenv("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/"),
-            os.getenv("OLLAMA_MODEL", "qwen2.5:1.5b"),
+            os.getenv("OLLAMA_MODEL", "qwen2.5:3b"),
         )
 
 
@@ -90,6 +90,8 @@ async def choose(client: httpx.AsyncClient, cfg: Settings, payload: dict) -> tup
         )
         response.raise_for_status()
         generation = Generation.model_validate_json(response.content)
+        if generation.model != cfg.model:
+            raise ValueError("Ollama returned a different model")
         choice = Choice.model_validate_json(generation.message.content)
         if choice.action not in payload["format"]["properties"]["action"]["enum"]:
             raise ValueError("Action was not retrieved")
@@ -120,7 +122,7 @@ async def advise(client: httpx.AsyncClient, cfg: Settings, ask: Ask, *, compact=
         answer=ACTIONS[action][ask.language],
         action_id=action,
         retrieved_ids=ids,
-        llm_model=cfg.model,
+        llm_model=generation.model,
         input_tokens=generation.prompt_eval_count,
         output_tokens=generation.eval_count,
     )

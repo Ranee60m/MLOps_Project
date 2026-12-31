@@ -20,6 +20,7 @@ def example(language="ar"):
 
 def generation(action="support"):
     return {
+        "model": CONFIG.model,
         "done": True,
         "message": {"role": "assistant", "content": json.dumps({"action": action})},
         "prompt_eval_count": 91,
@@ -74,6 +75,7 @@ def test_agent_contract(language, probability, action, default):
     assert data["answer"] == ACTIONS[action][language]
     assert data["churn_probability"] == probability
     assert data["model_version"] == "abc1234"
+    assert data["llm_model"] == CONFIG.model
     assert data["action_id"] == action
     assert action in data["retrieved_ids"]
     assert (data["input_tokens"], data["output_tokens"]) == (91, 8)
@@ -145,6 +147,8 @@ def test_do_not_use_invalid_probability(number):
     [
         generation("connection"),
         generation("invented"),
+        {**generation(), "model": "wrong:tag"},
+        {k: v for k, v in generation().items() if k != "model"},
         {**generation(), "done": False},
         {**generation(), "message": {"content": '{"action":"billing","score":0.1}'}},
         {**generation(), "message": {}},

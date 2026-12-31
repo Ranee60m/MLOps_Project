@@ -99,6 +99,9 @@ def main():
                     and result["answer"] == ACTIONS[choice][lang]
                     and result["churn_probability"] == prediction.churn_probability
                     and result["model_version"] == prediction.model_version
+                    and result["llm_model"] == cfg.model
+                    and result["input_tokens"] > 0
+                    and result["output_tokens"] > 0
                 )
                 ok = int(valid and choice == expected)
                 report["integrity_errors"] += int(not valid)

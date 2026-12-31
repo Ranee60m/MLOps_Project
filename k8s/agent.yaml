@@ -22,7 +22,9 @@ spec:
           env:
             - {name: PREDICT_URL, value: "http://churn-api.default.svc.cluster.local/predict"}
             - {name: OLLAMA_URL, value: "http://ollama.mos.svc.cluster.local:11434"}
-            - {name: OLLAMA_MODEL, value: "qwen2.5:1.5b"}
+            - name: OLLAMA_MODEL
+              valueFrom:
+                configMapKeyRef: {name: mos-model-qwen25-3b, key: tag}
             - {name: OTEL_EXPORTER_OTLP_TRACES_ENDPOINT, value: "http://mos-monitor.mos.svc.cluster.local:4318/v1/traces"}
           resources:
             requests: {cpu: 100m, memory: 128Mi}
