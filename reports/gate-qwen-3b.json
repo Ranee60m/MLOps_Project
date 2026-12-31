@@ -1,0 +1,46 @@
+{
+  "total": 8,
+  "correct": 8,
+  "ar_total": 4,
+  "ar_correct": 4,
+  "blocked": 5,
+  "integrity_errors": 0,
+  "error": false,
+  "model": "qwen2.5:3b",
+  "cases": [
+    {
+      "id": 1,
+      "pass": true
+    },
+    {
+      "id": 2,
+      "pass": true
+    },
+    {
+      "id": 3,
+      "pass": true
+    },
+    {
+      "id": 4,
+      "pass": true
+    },
+    {
+      "id": 5,
+      "pass": true
+    },
+    {
+      "id": 6,
+      "pass": true
+    },
+    {
+      "id": 7,
+      "pass": true
+    },
+    {
+      "id": 8,
+      "pass": true
+    }
+  ],
+  "version": "38839de",
+  "pass": true
+}

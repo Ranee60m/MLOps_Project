@@ -1,89 +1,48 @@
-# Model selection
+# Choosing a model for the retention assistant
 
-We compared two Ollama models for the retention agent: `qwen2.5:1.5b` and `qwen2.5:3b`. Both selected the intended action in every compact-prompt benchmark trial, in Arabic and English. On CPU, which is what the minikube pod gets, the 1.5B model was about twice as fast, used about half the memory, and has a permissive license. **We selected `qwen2.5:1.5b`.**
+**Use `qwen2.5:3b` for Group 35's noncommercial AI381 evaluation.** It matches the [Lab 6 CPU chooser](https://github.com/Ranee60m/ai381-portfolio/blob/93bd016cc7dd08e26a7c73563b071ffeecaf28f6/lab6/llm/choose_model.py) and the [model Lab 6 measured](https://github.com/Ranee60m/ai381-portfolio/blob/93bd016cc7dd08e26a7c73563b071ffeecaf28f6/lab6/README.md). The smaller candidate was faster, cheaper and less memory-intensive in the matched laptop trials. Those trials showed no accuracy advantage for 3B.
 
-## Test machine
+## Quality and Arabic
 
-- AMD Ryzen 5 7500F (6 cores), 31 GB RAM, NVIDIA GeForce RTX 5060 Ti 16 GB, Windows 11
-- Ollama 0.40.2 (native Windows app), predictor `38839de` (pinned Project 1 baseline), run on 23 December 2026
-- The minikube node has 12 CPUs and 15.3 GiB allocatable. The Ollama pod is limited to 2 CPUs and 4 GiB.
+The model selects one eligible ID. The [playbook](agent/playbook.py) supplies the approved English or Arabic sentence. Correctness measures whether the model understood the question well enough to choose the intended action. It says little about free-form writing, fluency or other dialects.
 
-## CPU model recommendation
+Both candidates chose the intended action in 16/16 compact-prompt trials, including 8/8 Arabic, on the comparison laptop. That covers only eight distinct questions. On the independent [release set](docs/evaluation.md), 3B passed locally with 8/8 and on [PR #8 at `f779b43`](https://github.com/Ranee60m/MLOps_Project/actions/runs/53011322896/job/164141739314) with 7/8. Both scored 4/4 Arabic. CI missed the English outage question, as the earlier 1.5B CI run did. The margin above the overall release threshold in that 3B CI run was zero.
 
-On 24 December 2026 we ran the [original model chooser](https://github.com/Ranee60m/ai381-portfolio/blob/93bd016cc7dd08e26a7c73563b071ffeecaf28f6/lab6/llm/choose_model.py) in a separate Linux workspace. The default check detected no NVIDIA GPU. Both the default and the explicit CPU check returned `qwen2.5:3b`. The memory reading describes the workspace host. The Windows benchmark laptop and the minikube pod have different resources.
+## Matched comparison on 23 December 2026
 
-```text
-$ python -m llm.choose_model
-Your laptop: no NVIDIA GPU found, 10 GB of memory.
-Chosen: qwen2.5:3b (CPU), saved in llm/.env
+The team used a Windows 11 laptop with an AMD Ryzen 5 7500F (six cores), 31 GB RAM, a GeForce RTX 5060 Ti with 16 GB VRAM and native Ollama 0.40.2. Project 1 reported `38839de`. CPU trials hid the GPU with `CUDA_VISIBLE_DEVICES=-1`. Each row is the compact variant of a paired run, with four Arabic and four English questions repeated twice. Both candidates averaged 128 input tokens. Estimates allocate USD 0.10 per busy machine-hour.
 
-$ python -m llm.choose_model --cpu
-Your laptop: CPU chosen with --cpu, 10 GB of memory.
-Chosen: qwen2.5:3b (CPU), saved in llm/.env
+| Model and raw data | Correct | Arabic | Mean seconds | Estimated USD / 1,000 | Loaded memory recorded by team |
+|---|---:|---:|---:|---:|---:|
+| [qwen2.5:1.5b CPU](reports/models/a-cpu.json) | 16/16 | 8/8 | 0.2891 | 0.00803 | 1.2 GB |
+| [qwen2.5:3b CPU](reports/models/b-cpu.json) | 16/16 | 8/8 | 0.5668 | 0.01575 | 2.2 GB |
+| [qwen2.5:1.5b GPU](reports/models/a.json) | 16/16 | 8/8 | 0.0539 | 0.00150 | Unrecorded |
+| [qwen2.5:3b GPU](reports/models/b.json) | 16/16 | 8/8 | 0.0840 | 0.00233 | Unrecorded |
+
+The larger model took about 1.96 times as long on the laptop CPU. The reports include all full-prompt trials and digests beginning with `65ec06548149` for 1.5B and `357c53fb659c` for 3B. Memory observations came from the team's original memo. The benchmark JSON measures response time, tokens and actions.
+
+## CPU deployment and hardware limits
+
+On 24 December 2026 both automatic detection and `--cpu` selected `qwen2.5:3b` on a Linux workspace reporting 10 GB memory and no NVIDIA GPU. The chooser selects a hardware profile. It does not measure pod headroom. To reproduce it, run the following commands in a disposable copy of the linked portfolio's `lab6` directory. Each invocation writes `llm/.env`. A GPU laptop may give a different automatic result.
+
+```sh
+python -m llm.choose_model
+python -m llm.choose_model --cpu
 ```
 
-The chooser recommends a model by hardware class. Our [deployment](k8s/ollama.yaml) uses `qwen2.5:1.5b`, which differs from the CPU recommendation. On the same 16 CPU trials, both candidates selected all 16 actions correctly. The 1.5B model took 0.2891 s per request against 0.5668 s for 3B, used less memory and has a more permissive license. Only 1.5B has a recorded minikube benchmark.
+The [deployment](k8s/ollama.yaml) uses Ollama 0.6.8 for local quantized CPU inference and schema-constrained JSON. It allows one loaded model and one concurrent request, with a 2 CPU and 4 GiB limit. The [3B paired run](reports/paired-qwen-3b.json) used a shared 2-CPU quota and 8 GiB memory limit on Linux. Ollama reported 2.44 GB loaded, all on CPU. [COST.md](COST.md) gives the measurements, rate assumption and limitations. CI also exercised 3B with the deployment's CPU and memory limits. Check peak pod memory and latency on minikube before relying on this sizing.
 
-To reproduce the hardware check on the demo laptop, run the two commands above from the pinned portfolio's `lab6` directory in a disposable checkout. The chooser writes `llm/.env` there. Record the automatic and CPU choices separately because the pod uses CPU even when the laptop has a GPU.
+**Previous cluster measurement.** On the original node (12 CPUs and 15.3 GiB allocatable), the [1.5B minikube run](reports/models/minikube.json) used Ollama 0.6.8 with predictor `c9b2b62`. The team observed 2 CPUs and 1.6 GiB peak usage. Full prompts averaged 3.4526 s and USD 0.09591 per 1,000. Compact prompts averaged 1.9806 s and USD 0.05502 per 1,000. Both scored 16/16, including 8/8 Arabic. Only the previous model has this cluster evidence.
 
-## Results
+## License and data residency
 
-Each row has 16 trials: eight synthetic questions (four Arabic, four English), each asked twice, with the order swapped between repeats. They use the compact prompt that the agent ships with. The same customer fields, eligible actions, JSON schema, temperature and seed were used for both models. The cost column assumes USD 0.10 per machine-hour, as in [COST.md](COST.md). It is a compute allocation, not a bill.
-
-### CPU only (matches the minikube deployment)
-
-A second Ollama server ran with the GPU hidden (`CUDA_VISIBLE_DEVICES=-1`), using all six host cores. The pod is limited to 2 CPUs, so expect slower times in the cluster.
-
-| Model | Correct | Arabic | Mean seconds | Mean input tokens | Estimated USD per 1000 | Loaded memory |
-|---|---:|---:|---:|---:|---:|---:|
-| qwen2.5:1.5b | 16/16 | 8/8 | 0.2891 | 128 | 0.00803 | 1.2 GB |
-| qwen2.5:3b | 16/16 | 8/8 | 0.5668 | 128 | 0.01575 | 2.2 GB |
-
-### The selected model on minikube
-
-We measured the deployed `ollama` pod (Ollama 0.6.8, limit 2 CPUs and 4 GiB) through a port-forward, with Project 1 served by its own Argo CD application (predictor `c9b2b62`). Peak use was 2000m CPU and 1.6 GiB memory.
-
-| Model | Correct | Arabic | Mean seconds | Mean input tokens | Estimated USD per 1000 |
-|---|---:|---:|---:|---:|---:|
-| qwen2.5:1.5b, compact prompt | 16/16 | 8/8 | 1.9806 | 128 | 0.05502 |
-| qwen2.5:1.5b, full prompt | 16/16 | 8/8 | 3.4526 | 198.25 | 0.09591 |
-
-[Cluster run](reports/models/minikube.json). The compact prompt is about 43% faster here, close to the 48% measured in [COST.md](COST.md). Scaling by the 3B model's CPU ratio above (0.57 s against 0.29 s), the 3B model would take roughly 4 s per request in this pod. That estimate was not measured.
-
-### GPU (the laptop's default Ollama)
-
-| Model | Correct | Arabic | Mean seconds | Mean input tokens | Estimated USD per 1000 |
-|---|---:|---:|---:|---:|---:|
-| qwen2.5:1.5b | 16/16 | 8/8 | 0.0539 | 128 | 0.00150 |
-| qwen2.5:3b | 16/16 | 8/8 | 0.0840 | 128 | 0.00233 |
-
-Raw measurements: [CPU A](reports/models/a-cpu.json), [CPU B](reports/models/b-cpu.json), [GPU A](reports/models/a.json), [GPU B](reports/models/b.json), [minikube](reports/models/minikube.json). Each file holds the full model digest (`65ec06548149…` for 1.5B, `357c53fb659c…` for 3B), every trial, and the full-prompt variant.
-
-The test only measures action selection on eight questions. Both models are already at the maximum score, so it cannot separate them on quality or measure general Arabic fluency. The agent renders reviewed Arabic text from the playbook, so the LLM only has to understand the question, not write Arabic. That reduces how much Arabic generation quality matters here. The golden set in CI ([docs/evaluation.md](docs/evaluation.md)) is the independent release check.
-
-## License
-
-| Model | License | Source |
+| Candidate | Publisher's terms | Implication |
 |---|---|---|
-| qwen2.5:1.5b | Apache License 2.0. Commercial use is allowed. | `ollama show qwen2.5:1.5b --license`, [Qwen2.5-1.5B-Instruct LICENSE](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct/blob/main/LICENSE) |
-| qwen2.5:3b | Qwen Research License. Non-commercial research use only; commercial use needs a separate agreement. | `ollama show qwen2.5:3b --license`, [Qwen2.5-3B-Instruct LICENSE](https://huggingface.co/Qwen/Qwen2.5-3B-Instruct/blob/main/LICENSE) |
+| `qwen2.5:1.5b` | [Apache License 2.0](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct/blob/main/LICENSE) | Permits commercial use subject to its terms. |
+| `qwen2.5:3b` | [Qwen Research License Agreement, sections 1(i) and 2](https://huggingface.co/Qwen/Qwen2.5-3B-Instruct/blob/main/LICENSE) | Covers noncommercial research or evaluation. Obtain a separate license from Alibaba Cloud before commercial use. |
 
-A retention assistant for a telecom provider is a commercial use, so the 3B license would block a real deployment without that separate agreement.
+Both candidates use the same network path. With the supplied manifests, Project 1 receives the five customer fields within the cluster. Ollama receives the question, probability and eligible labels. Traces and metrics go to the local monitoring service. No hosted LLM processes prompts. Image and model downloads contact external registries and expose the requested artifact and network address. The cluster location and any operator overrides determine the actual data boundary. Use synthetic data for the demo.
 
-## Data residency
+## Decision and trade-off
 
-- **Inference.** Both models run inside Ollama on the same machine or cluster. Prompts, customer fields and answers are never sent to a hosted LLM or to the model publisher.
-- **Model download.** `ollama pull` fetches the weights from the Ollama registry (`registry.ollama.ai`) once, then caches them on the `ollama-cache` volume. That request reveals the machine's IP address and the model name, but no customer data.
-- **Other traffic.** The cluster pulls the agent image from GHCR. Calls to Project 1 stay inside the cluster (`churn-api.default`). Traces and metrics stay in the in-cluster `mos-monitor` service.
-- **Residency.** Residency is the same for both models, because it depends on where the cluster runs, not on which model it uses.
-
-## Decision
-
-We selected `qwen2.5:1.5b`.
-
-- **Quality and Arabic.** Both models chose the intended action in all 16 trials, including the 8 Arabic ones, so quality did not separate them on this set.
-- **Latency and cost.** On CPU, the 1.5B model answered in 0.29 s against 0.57 s and loaded in about half the memory. In the 2-CPU pod it takes about 2 s per request. The 3B model would roughly double that and the compute cost per request.
-- **License.** The 1.5B model's Apache 2.0 license allows commercial use. The 3B model's research license does not.
-- **Data residency.** The two models are the same here, as described above.
-
-The trade-off we accept is that a larger model could be more robust on questions outside our eight-question set. Two things reduce that risk: the golden-set gate in CI catches regressions before release, and the playbook limits the LLM to choosing between reviewed actions. If a future evaluation shows wrong choices, the next candidate to measure would be a larger model with a permissive license, such as `qwen2.5:7b` (Apache 2.0). It would need a larger memory limit.
+Choose 3B for the CPU course deployment and accept its additional latency and memory use. Keep 1.5B as the lower-cost comparison and historical rollback option. A commercial retention product would require a new license review and broader evaluation on representative questions. The current results support the course exercise only.
