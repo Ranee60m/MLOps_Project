@@ -13,7 +13,7 @@ permissions:
 jobs:
   rehearsal:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
         with:
@@ -62,10 +62,16 @@ jobs:
           echo '703f68b3aa32d255f2fc708328ca43cb5c21f54c1888ab48efca0306a54c867b  churn.yaml' | sha256sum -c -
           kubectl apply -f churn.yaml -f argocd/
           kubectl -n argocd rollout status statefulset/argocd-application-controller --timeout=5m
-          for i in {1..60}; do
-            if python -m scripts.check_deployment; then break; fi
-            kubectl -n argocd get applications -o json | jq -e '[.items[].status.conditions[]? | select(.type=="InvalidSpecError")] | length == 0'
-            kubectl -n mos get pods
+          # Allow the full 1,800-second cold start budget after Argo CD starts.
+          deadline=$((SECONDS + 1800))
+          while (( SECONDS < deadline )); do
+            apps=$(kubectl -n argocd get applications -o json)
+            jq -e '[.items[].status.conditions[]? | select(.type=="InvalidSpecError")] | length == 0' <<< "$apps"
+            if jq -e '(.items | length) == 3 and all(.items[]; .status.health.status == "Healthy" and .status.sync.status == "Synced")' <<< "$apps"; then
+              if python -m scripts.check_deployment; then break; fi
+            fi
+            kubectl -n argocd get applications
+            if kubectl get namespace mos -o name 2>/dev/null; then kubectl -n mos get pods; fi
             sleep 15
           done
           python -m scripts.check_deployment
@@ -80,15 +86,20 @@ jobs:
           kubectl -n default port-forward svc/churn-api 8101:80 &
           kubectl -n mos port-forward svc/mos-agent 8102:8000 &
           kubectl -n mos port-forward svc/mos-monitor 3000:3000 9090:9090 16686:16686 &
-          curl -fsS --retry 15 --retry-all-errors --retry-delay 2 http://127.0.0.1:8102/health
-          curl -fsS http://127.0.0.1:3000/api/dashboards/uid/mos-ops | jq -e '.dashboard.panels | map(.title) | select(length >= 8)'
+          wait_http() { curl -fsS --max-time 5 --retry 30 --retry-all-errors --retry-delay 2 "$1"; }
+          wait_http http://127.0.0.1:8101/health
+          wait_http http://127.0.0.1:8102/health
+          wait_http http://127.0.0.1:3000/api/dashboards/uid/mos-ops | jq -e '.dashboard.panels | map(.title) | select(length >= 8)'
           prom=http://127.0.0.1:9090/api/v1
           for i in {1..15}; do
             if curl -fsSG "$prom/query" --data-urlencode 'query=up{job="mos-agent"}' | jq -e '.data.result[0].value[1] == "1"'; then break; fi
             sleep 3
           done
           curl -fsSG "$prom/query" --data-urlencode 'query=up{job="mos-agent"}' | jq -e '.data.result[0].value[1] == "1"'
-          python -m scripts.smoke --model qwen2.5:3b | tee smoke.log
+          smoke() {
+            python -m scripts.smoke --model qwen2.5:3b --agent-url http://127.0.0.1:8102 --predict-url http://127.0.0.1:8101/predict
+          }
+          smoke | tee smoke.log
           kubectl -n mos exec deploy/ollama -- ollama ps | tee models.log
           grep -E '^qwen2\.5:3b[[:space:]]+357c53fb659c[[:space:]]' models.log
           check_trace() {
@@ -123,8 +134,9 @@ jobs:
           restore
           trap - EXIT
           kubectl -n mos wait --for=jsonpath='{.status.readyReplicas}'=1 deployment/ollama --timeout=5m
-          python -m scripts.smoke --model qwen2.5:3b | tee recovered.log
+          smoke | tee recovered.log
           check_trace "$(awk '/^en \|/ {print $NF}' recovered.log)" '[]'
+          kubectl -n argocd wait --for=jsonpath='{.status.health.status}'=Healthy application/mos-assistant --timeout=3m
           python -m scripts.check_deployment
       - name: Collect diagnostics on failure
         if: failure()
