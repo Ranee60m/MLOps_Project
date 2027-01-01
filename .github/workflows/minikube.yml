@@ -132,9 +132,17 @@ jobs:
           kubectl -n argocd patch application mos-assistant --type merge -p '{"spec":{"syncPolicy":{"automated":null}}}'
           kubectl -n mos scale deployment/ollama --replicas=0
           kubectl -n mos rollout status deployment/ollama --timeout=90s
+          kubectl -n mos wait --for=delete pod -l app=ollama --timeout=90s
           python -m scripts.traffic --agent-url http://127.0.0.1:8102 --low 25 | tee outage.log
-          test "$(grep -c '^502 ' outage.log)" -eq 25
-          check_trace "$(awk 'NR==1 {print $2}' outage.log)" '["POST /ask","llm.chat"]'
+          # A refused connection yields 502 and a connect timeout yields 504.
+          # Verify that *each* failure came from Ollama, including any timeouts.
+          test "$(wc -l < outage.log)" -eq 25
+          test "$(grep -Ec '^50[24] [0-9a-f]{32}$' outage.log)" -eq 25
+          test "$(awk '{print $2}' outage.log | sort -u | wc -l)" -eq 25
+          while read -r status trace; do
+            echo "Checking HTTP $status"
+            check_trace "$trace" '["POST /ask","llm.chat"]'
+          done < outage.log
           for i in {1..36}; do
             if curl -fsS "$prom/alerts" | jq -e '.data.alerts[] | select(.labels.alertname == "MosAvailabilityLow" and .state == "firing")'; then break; fi
             sleep 5
