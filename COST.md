@@ -1,46 +1,62 @@
-# Cost of a recommendation
+# Cost of a Qwen2.5 3B recommendation
 
-Replacing complete playbook sentences with short topic labels reduced **mean input tokens by 35.4%** and **mean processing time by 48.5%** in our final paired run. Both variants selected the intended action in 16 of 16 trials, covering eight distinct questions. The short version is the default in [the agent](agent/pipeline.py).
+Can we shorten the prompt without losing the intended action in English or Arabic? The [agent](agent/pipeline.py) normally sends short topic labels and renders the full answer after validating the selected ID. We measured the same pipeline with full playbook sentences and compact labels.
 
-## What we measured
+## Results on 31 December 2026
 
-| Per request unless indicated | Full playbook sentences | Short bilingual labels |
+**Compact labels reduced mean elapsed time and estimated compute cost by 47.25%.** The compact prompt was faster in all 16 pairs. Mean input tokens fell by 35.44%, or 34.23% counting both input and output. Both variants selected all intended actions, including all eight Arabic trials.
+
+| Per request unless indicated | Full sentences | Compact labels |
 |---|---:|---:|
-| Mean prompt tokens | 198.25 | 128.00 |
-| Mean generated tokens | 6.00 | 6.00 |
-| Mean elapsed seconds | 4.0909 | 2.1077 |
-| Median elapsed seconds | 3.9545 | 2.1327 |
-| Correct actions | 16 / 16 | 16 / 16 |
-| Correct actions on Arabic prompts | 8 / 8 | 8 / 8 |
-| Estimated USD per request | 0.00011364 | 0.00005855 |
-| Estimated USD per 1,000 requests | 0.11364 | 0.05855 |
+| Mean input tokens | 198.25 | 128.00 |
+| Mean output tokens | 7.00 | 7.00 |
+| Mean seconds | 12.0582 | 6.3601 |
+| Median seconds | 11.1776 | 6.3064 |
+| Correct actions | 16/16 | 16/16 |
+| Correct Arabic actions | 8/8 | 8/8 |
+| Correct English actions | 8/8 | 8/8 |
+| Estimated USD per request | 0.00033495 | 0.00017667 |
+| Estimated USD per 1,000 | 0.33495 | 0.17667 |
 
-[Raw paired measurements](reports/paired-qwen.json) include elapsed time, token counts, model identifiers, expected actions and observed actions. [The benchmark code](scripts/benchmark.py) contains the eight synthetic inputs and the calculation.
+[Raw paired measurements](reports/paired-qwen-3b.json) contain both runs of each question, elapsed seconds, tokens, expected and observed actions, the model digest and predictor version. The [independent release check](docs/evaluation.md) uses different questions.
 
-### Price assumption
+## Measurement conditions
 
-Ollama runs locally with no external per-token API charge. The dollar values are **illustrative compute allocations**. We assume USD 0.10 per hour for the entire machine, with one request at a time and no idle time. Replace that rate with your actual machine price to estimate your deployment.
+- Linux x86-64 cloud workspace, Intel Xeon Platinum 8573C. Three logical CPUs visible, shared quota of two CPUs and 8 GiB RAM. The agent, predictor and native Ollama shared that quota. Local monitoring services were also running.
+- Python 3.12.14, Ollama 0.6.8 on CPU with one parallel slot, one loaded model and 4,096-token context. The model was `qwen2.5:3b` Q4_K_M, digest `357c53fb659c5076de1d65ccb0b397446227b71a42be9d1603d46168015c9e4b`. Ollama reported 2,443,821,056 bytes loaded via `/api/ps`, with zero VRAM. That figure excludes other processes and is not a pod peak.
+- The [pinned Project 1 baseline](https://github.com/mohammadomari2005-dev/MLOps-project-1/tree/38839de9cbc689427cbc35e581d7e10a1bbbf435) was trained locally and served by FastAPI. The live model version was `38839de`.
+- [The benchmark](scripts/benchmark.py) excluded one warm-up, then sent four English and four Arabic questions twice per variant. The two variants alternated order across repeats. Each pair used the same customer, eligible IDs, JSON schema, seed 35, temperature zero and 48-token output limit.
+- Timing covers `advise`, including the two HTTP calls, retrieval, validation and rendering. It excludes the external client-to-agent round trip. Ollama supplied both token counts. Requests ran sequentially.
 
-- Unit cost = mean elapsed seconds × hourly machine rate ÷ 3,600.
-- For the compact run, 2.1077 × 0.10 ÷ 3,600 ≈ USD 0.00005855 per request.
-- Estimated savings per 1,000 requests are about USD 0.0551. Totals use unrounded measurements.
+## Converting time to an estimated cost
 
-We measured time and tokens. We did not measure an electricity bill or a cloud invoice. The calculation excludes startup, idle capacity, data transfer, storage and monitoring. A permanently running node still incurs its hourly cost. The lower time per request frees capacity on that node.
+We measured tokens and time. The price is an **assumed USD 0.10 per busy machine-hour**. Unit cost is mean seconds × 0.10 ÷ 3,600. Multiply by 1,000 for the last row. For the compact prompt, 6.3601464375 × 0.10 ÷ 3,600 ≈ USD 0.00017667. Estimated savings are USD 0.15828 per 1,000 requests. Reductions use `100 × (full − compact) / full` with the original timing samples. A fixed hourly rate makes the cost reduction proportional to the mean time saved.
 
-## Reproduce the experiment
+Ollama has no hosted per-token charge here. This estimate excludes idle capacity, cold starts, storage, network, monitoring charges and electricity bills. A continuously provisioned machine still incurs its hourly rate. Prefix reuse, contention, processor type and the small sample affect latency. The test measures action selection on eight distinct questions. Do not extrapolate it to free-form Arabic generation or to minikube without measuring there.
 
-Start Project 1 and Ollama using the [local setup](README.md#run-project-2-locally). In the Project 2 environment, run the following command. Choose a fresh output path to preserve the committed results.
+The new compact mean of 6.36 seconds was slower than the historical 1.5B mean of 2.11 seconds. The 3B runner used three threads under a two-CPU quota, and the workspace recorded CPU throttling. Ollama used its optimized CPU backend with no GPU offload. The larger weights and scheduling contention are plausible contributors. The runs were not a controlled comparison on one host, so the gap cannot be attributed to model size alone. The [matched laptop comparison](MODEL_SELECTION.md) also found 3B slower.
+
+## Reproduce
+
+Start Project 1 and the agent environment as in the [README](README.md#run-project-2-locally). For a matching local server use Ollama 0.6.8 with `OLLAMA_NUM_PARALLEL=1` and `OLLAMA_MAX_LOADED_MODELS=1` set before `ollama serve`. Run these commands in another terminal from the Project 2 root. Choose a fresh output path for every run.
 
 ```sh
-python -m scripts.benchmark --model qwen2.5:1.5b --hourly-usd 0.10 --repeats 2 --out reports/local-run.json
+ollama pull qwen2.5:3b
+ollama list
+python -m scripts.benchmark --model qwen2.5:3b --hourly-usd 0.10 --repeats 2 --out reports/local-3b.json
+ollama ps
 ```
 
-The experiment ran on 21 December 2026 with CPU inference, a 2-CPU quota and an 8 GiB memory limit. It used Ollama 0.6.8, Qwen2.5 1.5B Q4_K_M, Python 3.12 and a locally trained [Project 1 revision](https://github.com/mohammadomari2005-dev/MLOps-project-1/tree/38839de9cbc689427cbc35e581d7e10a1bbbf435). The report stores the full Ollama model digest.
+## Historical Qwen2.5 1.5B evidence
 
-One warm-up is excluded. The program sends four Arabic and four English questions twice per variant, swapping the order across repeats. It calls the same agent function as the API, including both live HTTP dependencies and retrieval. Timing excludes client-to-agent HTTP, request parsing and the warm-up. The same customer fields, eligible actions, JSON schema, temperature and seed are used in each pair. Ollama reports prompt and generated tokens. Runs are sequential, and caching, workload and CPU differences can affect elapsed time.
+The [21 December 2026 run](reports/paired-qwen.json) used `qwen2.5:1.5b` Q4_K_M on CPU, a two-CPU quota, 8 GiB, Ollama 0.6.8, Python 3.12 and predictor `38839de`. Keep these results separate from the new 3B measurement.
 
-## What changed after the first run
+| Historical metric | Full | Compact |
+|---|---:|---:|
+| Mean input / output tokens | 198.25 / 6 | 128 / 6 |
+| Mean / median seconds | 4.0909 / 3.9545 | 2.1077 / 2.1327 |
+| Correct overall / Arabic | 16/16 and 8/8 | 16/16 and 8/8 |
+| Estimated USD per request | 0.00011364 | 0.00005855 |
+| Estimated USD per 1,000 | 0.11364 | 0.05855 |
 
-In the [first run](reports/initial-labels.json), the compact version chose a general follow-up instead of support for the same Arabic question twice, scoring 14/16. It used the labels “طلبات الدعم الفني” and “متابعة عامة”. We changed these to “متابعة مشكلات الدعم التي لم تُحل” and “تحسين الخدمة عمومًا” to distinguish unresolved support cases from broad service improvement. We kept the questions and expected IDs fixed, then reran both variants.
-
-This is a small tuning set. It checks action selection and cannot establish general Arabic proficiency. The release gate should use independent questions. Repeat the comparison on the selected Lab 6 deployment before forecasting costs there.
+For 1.5B, prompt tokens fell 35.4% and mean time fell 48.5%. In the [earlier tuning run](reports/initial-labels.json), the compact variant missed the same Arabic support question twice (14/16 overall, 6/8 Arabic). The team replaced “طلبات الدعم الفني” and “متابعة عامة” with “متابعة مشكلات الدعم التي لم تُحل” and “تحسين الخدمة عمومًا”. The questions and intended actions stayed fixed. See the [model memo](MODEL_SELECTION.md) for matched laptop trials and the historical cluster run.

@@ -39,6 +39,7 @@ class Generation(BaseModel):
     """The fields we use from a non-streamed Ollama chat response."""
 
     model_config = ConfigDict(strict=True)
+    model: str
     done: Literal[True]
     message: ChatMessage
     prompt_eval_count: int = Field(ge=0)

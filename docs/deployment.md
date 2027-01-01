@@ -8,27 +8,48 @@ Argo CD deploys three applications to one minikube cluster. Project 1 stays in i
 | `mos-assistant` ([application.yaml](../argocd/application.yaml)) | `k8s/` on `main` | `mos` | `mos-agent` and `ollama` |
 | `mos-monitoring` ([monitoring.yaml](../argocd/monitoring.yaml)) | `observability/` on `main` | `mos` | Prometheus, Jaeger and Grafana in `mos-monitor` |
 
-Ollama serves `qwen2.5:1.5b` ([MODEL_SELECTION.md](../MODEL_SELECTION.md)) quantized on CPU, with constrained JSON output, so prompts never leave the cluster. The model is stored on the `ollama-cache` PVC, so a restarted pod does not download it again.
+## Serving Qwen2.5 3B
 
-| Component | Image | Requests and limits | Why |
+The [Lab 6 CPU choice](../MODEL_SELECTION.md) is `qwen2.5:3b` for noncommercial evaluation. The [Ollama manifest](../k8s/ollama.yaml) defines an immutable ConfigMap, `mos-model-qwen25-3b`. Its `tag` key feeds both `MODEL_TAG` in Ollama and `OLLAMA_MODEL` in the [agent](../k8s/agent.yaml). Change the ConfigMap name and both references together for a future model release. This changes both pod templates and avoids leaving stale environment variables in running pods. The [configuration test](../tests/test_model_config.py) checks the references against Python and CI.
+
+| Component | Image | Requests | Limits |
 |---|---|---|---|
-| `ollama` | `ollama/ollama:0.6.8` | 500m / 1Gi, limit 2 CPU / 4Gi | Two CPUs matches the cost measurement in [COST.md](../COST.md). The pod used 1.6 GiB at peak, so 4 GiB leaves headroom. One loaded model and one parallel request keep memory predictable. |
-| `mos-agent` | `ghcr.io/ranee60m/mlops_project:f3416ee` | 100m / 128Mi, limit 1 CPU / 512Mi | Stateless HTTP service. It used about 55 MiB and mostly waits on Ollama. |
+| Ollama | `ollama/ollama:0.6.8` | 500m CPU, 1 GiB | 2 CPUs, 4 GiB |
+| Agent | `ghcr.io/ranee60m/mlops_project:f3416ee` | 100m CPU, 128 MiB | 1 CPU, 512 MiB |
 
-The probes check different things:
-- **Ollama readiness** runs `ollama show "$MODEL_TAG"`. The pod only receives traffic once the model is installed.
-- **Ollama liveness** uses `/api/version`, which only shows the server process is up.
-- **Agent probes** use `/health`. It does not contact Project 1 or Ollama, so a dependency failure shows up as a 502 or 504 on `/ask`, not as a restart loop.
+The 10 GiB `ollama-cache` PVC can hold the roughly 1.93 GB 3B download and the earlier 986 MB model. Check free space if other models share it. The single replica uses `Recreate` for its ReadWriteOnce volume. Plan for a serving interruption during replacement. One parallel slot and one loaded model limit memory demand. The local [3B experiment](../COST.md) used a shared 8 GiB workspace. Validate pod memory and request latency on minikube before the demo.
+
+- The post-start hook waits for the server, checks `ollama show "$MODEL_TAG"` and pulls the tag if absent. A cached tag is reused. An upstream tag can change, so check the digest as well.
+- Startup and liveness probe `/api/version`. The startup probe allows 90 attempts at 10-second intervals. Readiness requires the selected tag to be installed. It does not warm the weights.
+- Agent probes call `/health` locally. Dependency failures surface through `/ask`. Allow for the 5-second prediction timeout and 90-second Ollama read timeout. A burst can queue behind a single generation.
+- The 1,800-second deployment progress deadline accommodates a cold image pull and model download. Check events and logs if the rollout stalls.
 
 ## Deploy
 
-1. Start minikube and check that Argo CD is running in `argocd` and that a default storage class exists.
-2. If `churn-api` is not deployed yet, apply Project 1's `argocd/application.yaml`.
-3. Run `kubectl --context minikube apply -f argocd/application.yaml -f argocd/monitoring.yaml`.
-4. Wait for `kubectl --context minikube -n argocd get applications` to show all three as `Synced` and `Healthy`. The first start downloads a 1.75 GB Ollama image and the 986 MB model, which can take more than 10 minutes.
-5. In separate terminals, run `kubectl -n default port-forward svc/churn-api 8101:80` and `kubectl -n mos port-forward svc/mos-agent 8102:8000`.
-6. Run `python -m scripts.smoke --agent-url http://127.0.0.1:8102 --predict-url http://127.0.0.1:8101/predict`.
-7. For the dashboards, run `kubectl -n mos port-forward svc/mos-monitor 3000:3000 9090:9090 16686:16686`. Grafana is at <http://127.0.0.1:3000/d/mos-ops> and Jaeger at <http://127.0.0.1:16686>. The [runbook](runbook.md) covers the rest.
+Use a cluster you administer. Both Project 2 Applications track `main` and self-heal. Applying the Applications before the migration merges will deploy the existing main configuration.
+
+1. Start minikube with Argo CD installed in `argocd`. Verify a default storage class with `kubectl --context minikube get storageclass`. Check that the node can reach GHCR, Docker Hub and the Ollama registry.
+2. If needed, apply Project 1's `argocd/application.yaml` from its repository root with `kubectl --context minikube apply -f argocd/application.yaml`.
+3. From the Project 2 root run the commands below. Wait for all three applications to show `Synced` and `Healthy`. Refresh if Argo CD has not yet reconciled. Check that `ollama list` shows `qwen2.5:3b` with ID `357c53fb659c` for the measured build.
+
+```sh
+kubectl --context minikube apply -f argocd/application.yaml -f argocd/monitoring.yaml
+kubectl --context minikube -n argocd get applications
+kubectl --context minikube -n mos rollout status deploy/ollama --timeout=30m
+kubectl --context minikube -n mos rollout status deploy/mos-agent
+kubectl --context minikube -n mos exec deploy/ollama -- ollama list
+kubectl --context minikube -n mos get configmap mos-model-qwen25-3b -o jsonpath='{.data.tag}'
+```
+
+4. Start each port-forward in a separate terminal. Stop any local services using the same ports first.
+
+```sh
+kubectl --context minikube -n default port-forward svc/churn-api 8101:80
+kubectl --context minikube -n mos port-forward svc/mos-agent 8102:8000
+kubectl --context minikube -n mos port-forward svc/mos-monitor 3000:3000 9090:9090 16686:16686
+```
+
+5. Run `python -m scripts.smoke --model qwen2.5:3b --agent-url http://127.0.0.1:8102 --predict-url http://127.0.0.1:8101/predict`. Check `kubectl --context minikube -n mos top pods` during traffic if metrics-server is installed. See the [runbook](runbook.md) for [Grafana](http://127.0.0.1:3000/d/mos-ops) and [Jaeger](http://127.0.0.1:16686).
 
 ## Verify the live applications after a merge
 
@@ -40,24 +61,22 @@ python -m scripts.check_deployment
 
 This [read-only check](../scripts/check_deployment.py) reads the three Applications in the `argocd` namespace using the `minikube` context. It checks each source repository, directory, destination namespace and branch. A passing result requires `main`, `Synced`, `Healthy` and the current Git commit for each repository. The Git revision and the deployed Docker image tag can differ because the image is promoted separately.
 
-Keep the timestamp and three output lines as evidence. A nonzero exit means a mismatch or an unavailable service. If Argo CD is still reconciling, wait for its next refresh and run the check again. If a row shows a feature branch, check the live Application's target revision against the manifest in Git. Run the bilingual smoke test in step 6 to verify the application responses.
+Keep the timestamp and three output lines as evidence. A nonzero exit means a mismatch or an unavailable service. If Argo CD is still reconciling, wait for its next refresh and run the check again. If a row shows a feature branch, check the live Application's target revision against the manifest in Git. Run the bilingual smoke test in step 5 to verify the application responses.
 
 ## Release, demo and rollback
 
-Every merge to `main` that passes the *Evaluate and release* workflow publishes `ghcr.io/ranee60m/mlops_project:<first 7 characters of the SHA>`. To promote one:
+The migration changes the model and the agent code in two stages. As soon as the manifests reach `main`, Argo CD can apply the new model setting. The [published image `f3416ee`](https://github.com/Ranee60m/MLOps_Project/actions/runs/51362078772/job/158686097805) reads `OLLAMA_MODEL` and remains pinned during this stage. Its built-in default and validation code predate this migration. Its health response alone cannot confirm the new validation code is running.
 
-1. Create a branch and change the image tag in [k8s/agent.yaml](../k8s/agent.yaml) to the published tag.
-2. Open a pull request. CI validates the manifests, then runs lint, formatting, tests and the bilingual evaluation.
-3. Merge it once `manifests` and `golden-gate` both pass. Argo CD polls the repository about every 3 minutes. Click *Refresh* in the Argo CD UI, or run `kubectl -n argocd annotate application mos-assistant argocd.argoproj.io/refresh=normal --overwrite`, to sync now.
-4. Check the live tag with `kubectl -n mos get deploy mos-agent -o jsonpath='{.spec.template.spec.containers[0].image}'` and run the smoke test again.
+1. After review and merge, wait for [Evaluate and release](../.github/workflows/evaluate.yml) on `main`. Both `manifests` and `golden-gate` must pass. Verify that `publish` built the image, tested its health and pushed it to GHCR. The PR workflow skips publication.
+2. Copy the published tag from the successful main job summary (the first seven characters of that main commit). On a new branch, change only the image in [agent.yaml](../k8s/agent.yaml). Open a separate reviewed promotion PR. Never guess an image tag from the draft branch.
+3. After its checks and review, merge the promotion. Allow Argo CD to refresh or select *Refresh* in the UI. Check `kubectl --context minikube -n mos get deploy mos-agent -o jsonpath='{.spec.template.spec.containers[0].image}'`. Verify the revision, model ID and bilingual smoke output again.
+4. For the demo, show the actual PR, its gate summary and the Argo CD revision separately. Follow one trace and use the [fault exercise](runbook.md#diagnose-a-fault) on the demo cluster with permission.
 
-The `manifests` job in the [workflow](../.github/workflows/evaluate.yml) runs [kubeconform](https://github.com/yannh/kubeconform) in strict mode. It checks `k8s/`, both Argo CD Applications (against the Argo CD schema), and the rendered `observability/` kustomization. Images are published only when this job and `golden-gate` both pass.
+**Rollback.** Reverting only the image promotion leaves the 3B ConfigMap active. To restore the pre-migration release, revert the promotion first if present, then the migration, together on a new branch. Use `git revert -m 1 <merge-sha>` for a two-parent merge, or `git revert <squash-sha>` for a squash. Review the resulting diff against [the original main revision](https://github.com/Ranee60m/MLOps_Project/tree/9d2ac288238f00f669ad54226eb03a6bb71510f3). Preserve subsequent independent work. Merge the reviewed revert through CI, wait for sync and rerun smoke against the restored tag. Keep the PVC. Direct pod edits are subject to self-healing.
 
-To roll back, revert the promotion commit on a new branch and merge the reviewed revert. Do not edit the running Deployment. Argo CD's self-heal will undo the change.
+## Historical 1.5B verification record
 
-## Verification record
-
-On 23 December 2026, on the minikube node (Kubernetes v1.37.0, 12 CPUs, 15.3 GiB allocatable, `standard` storage class), we verified:
+On 23 December 2026, on the minikube node (Kubernetes v1.37.0, 12 CPUs, 15.3 GiB allocatable, `standard` storage class), the team recorded the following checks for the previous model.
 
 - **Dry run.** `kubectl apply --dry-run=server` accepted every object in `k8s/` and both Argo CD Applications.
 - **Sync from the branch.** Before merge, `mos-assistant` was applied pointing at `feat/mohammad-serving-gitops` and synced revision `59d7b7f`. `churn-api`, `mos-assistant` and `mos-monitoring` all reported `Synced` and `Healthy`.
@@ -67,7 +86,7 @@ On 23 December 2026, on the minikube node (Kubernetes v1.37.0, 12 CPUs, 15.3 GiB
 - **Latency.** 16/16 correct, mean 1.98 s per request with the compact prompt ([reports/models/minikube.json](../reports/models/minikube.json)).
 - **Monitoring.** Prometheus scraped `mos-agent` as `up` and counted the requests. Jaeger listed the `mos-agent` service. Rules `MosAvailabilityLow` and `MosScrapeDown` were loaded. The Grafana dashboard `mos-ops` returned HTTP 200.
 
-## Fault rehearsal on minikube
+## Historical 1.5B fault rehearsal on minikube
 
 On 23 December 2026 we rehearsed the demo fault on the cluster, following the [runbook](runbook.md). The agent and the monitoring stack were reached through port-forwards.
 
@@ -81,4 +100,4 @@ On 23 December 2026 we rehearsed the demo fault on the cluster, following the [r
 | `MosAvailabilityLow` | Pending, then firing about 95 seconds after the first failure |
 | Re-apply `argocd/application.yaml` to turn auto-sync back on | Self-heal restored `replicas: 1` from Git. The model was still on the PVC, so the first request returned 200 about 14 seconds later, with spans `POST /ask`, `tool.predict`, `retrieval.playbook` and `llm.chat`. |
 
-The fix comes from Git, not from a manual `kubectl scale`. As in the runbook, the alert keeps firing until the failed requests leave the 30-minute window.
+Git restored the desired replica count. As in the runbook, the alert keeps firing until the failed requests leave the 30-minute window.

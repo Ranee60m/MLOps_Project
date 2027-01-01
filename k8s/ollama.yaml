@@ -1,3 +1,11 @@
+# A new model gets a new ConfigMap name in both pod templates, triggering both rollouts.
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: mos-model-qwen25-3b}
+immutable: true
+data:
+  tag: "qwen2.5:3b"
+---
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata: {name: ollama-cache}
@@ -29,7 +37,9 @@ spec:
           image: ollama/ollama:0.6.8
           ports: [{containerPort: 11434}]
           env:
-            - {name: MODEL_TAG, value: "qwen2.5:1.5b"}
+            - name: MODEL_TAG
+              valueFrom:
+                configMapKeyRef: {name: mos-model-qwen25-3b, key: tag}
             - {name: OLLAMA_NUM_PARALLEL, value: "1"}
             - {name: OLLAMA_MAX_LOADED_MODELS, value: "1"}
           volumeMounts:

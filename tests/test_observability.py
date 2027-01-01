@@ -8,6 +8,7 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanE
 from opentelemetry.trace import StatusCode
 
 from agent.main import create_app
+from agent.pipeline import Settings
 from agent.telemetry import PROVIDER, REG
 
 EXPORT = InMemorySpanExporter()
@@ -22,6 +23,7 @@ def test_trace_and_metrics():
         return httpx.Response(
             200,
             json={
+                "model": json.loads(req.content)["model"],
                 "done": True,
                 "prompt_eval_count": 12,
                 "eval_count": 3,
@@ -45,6 +47,7 @@ def test_trace_and_metrics():
     steps = {s.name: s.attributes for s in spans}
     assert steps["tool.predict"]["model.version"] == "test"
     assert "billing" in steps["retrieval.playbook"]["retrieval.action_ids"]
+    assert steps["llm.chat"]["gen_ai.request.model"] == Settings.from_env().model
     assert steps["llm.chat"]["gen_ai.usage.input_tokens"] == 12
     assert steps["llm.chat"]["gen_ai.usage.output_tokens"] == 3
     assert BODY["question"] not in metrics + str([s.attributes for s in spans])
