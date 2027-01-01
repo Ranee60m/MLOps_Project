@@ -15,7 +15,7 @@ The [Lab 6 CPU choice](../MODEL_SELECTION.md) is `qwen2.5:3b` for noncommercial 
 | Component | Image | Requests | Limits |
 |---|---|---|---|
 | Ollama | `ollama/ollama:0.6.8` | 500m CPU, 1 GiB | 2 CPUs, 4 GiB |
-| Agent | `ghcr.io/ranee60m/mlops_project:f3416ee` | 100m CPU, 128 MiB | 1 CPU, 512 MiB |
+| Agent | [`ghcr.io/ranee60m/mlops_project:644c5bb`](../k8s/agent.yaml) pinned by digest | 100m CPU, 128 MiB | 1 CPU, 512 MiB |
 
 The 10 GiB `ollama-cache` PVC can hold the roughly 1.93 GB 3B download and the earlier 986 MB model. Check free space if other models share it. The single replica uses `Recreate` for its ReadWriteOnce volume. Plan for a serving interruption during replacement. One parallel slot and one loaded model limit memory demand. The local [3B experiment](../COST.md) used a shared 8 GiB workspace. Validate pod memory and request latency on minikube before the demo.
 
@@ -26,7 +26,7 @@ The 10 GiB `ollama-cache` PVC can hold the roughly 1.93 GB 3B download and the e
 
 ## Deploy
 
-Use a cluster you administer. Both Project 2 Applications track `main` and self-heal. Applying the Applications before the migration merges will deploy the existing main configuration.
+Use a cluster you administer. Both Project 2 Applications track `main` and self-heal. Check that your local manifests match the remote branch before applying them.
 
 1. Start minikube with Argo CD installed in `argocd`. Verify a default storage class with `kubectl --context minikube get storageclass`. Check that the node can reach GHCR, Docker Hub and the Ollama registry.
 2. If needed, apply Project 1's `argocd/application.yaml` from its repository root with `kubectl --context minikube apply -f argocd/application.yaml`.
@@ -65,14 +65,14 @@ Keep the timestamp and three output lines as evidence. A nonzero exit means a mi
 
 ## Release, demo and rollback
 
-The migration changes the model and the agent code in two stages. As soon as the manifests reach `main`, Argo CD can apply the new model setting. The [published image `f3416ee`](https://github.com/Ranee60m/MLOps_Project/actions/runs/51362078772/job/158686097805) reads `OLLAMA_MODEL` and remains pinned during this stage. Its built-in default and validation code predate this migration. Its health response alone cannot confirm the new validation code is running.
+[PR #8](https://github.com/Ranee60m/MLOps_Project/pull/8) changed the model configuration and added response validation. The previous image `f3416ee` could read the new configuration before it had that validation code. The [release job for `644c5bb`](https://github.com/Ranee60m/MLOps_Project/actions/runs/53150655888/job/164589571825) published both changes in the agent image. The manifest pins the GHCR index digest so the same bytes are pulled even if the tag is reused. A runtime may report the platform-specific digest in its image ID.
 
 1. After review and merge, wait for [Evaluate and release](../.github/workflows/evaluate.yml) on `main`. Both `manifests` and `golden-gate` must pass. Verify that `publish` built the image, tested its health and pushed it to GHCR. The PR workflow skips publication.
-2. Copy the published tag from the successful main job summary (the first seven characters of that main commit). On a new branch, change only the image in [agent.yaml](../k8s/agent.yaml). Open a separate reviewed promotion PR. Never guess an image tag from the draft branch.
+2. For a new agent build, copy the published tag from the successful job summary and the digest from the push log. Verify with `docker buildx imagetools inspect ghcr.io/ranee60m/mlops_project:<tag>`. Update the complete `image: ...:<tag>@sha256:<digest>` in [agent.yaml](../k8s/agent.yaml) through a promotion PR. A change confined to docs, verification scripts or the pin itself does not change the application packaged by the [Dockerfile](../Dockerfile).
 3. After its checks and review, merge the promotion. Allow Argo CD to refresh or select *Refresh* in the UI. Check `kubectl --context minikube -n mos get deploy mos-agent -o jsonpath='{.spec.template.spec.containers[0].image}'`. Verify the revision, model ID and bilingual smoke output again.
 4. For the demo, show the actual PR, its gate summary and the Argo CD revision separately. Follow one trace and use the [fault exercise](runbook.md#diagnose-a-fault) on the demo cluster with permission.
 
-**Rollback.** Reverting only the image promotion leaves the 3B ConfigMap active. To restore the pre-migration release, revert the promotion first if present, then the migration, together on a new branch. Use `git revert -m 1 <merge-sha>` for a two-parent merge, or `git revert <squash-sha>` for a squash. Review the resulting diff against [the original main revision](https://github.com/Ranee60m/MLOps_Project/tree/9d2ac288238f00f669ad54226eb03a6bb71510f3). Preserve subsequent independent work. Merge the reviewed revert through CI, wait for sync and rerun smoke against the restored tag. Keep the PVC. Direct pod edits are subject to self-healing.
+**Rollback.** Reverting only the image pin leaves the 3B ConfigMap active. For a full rollback, restore the previous image and model configuration together on a new branch. Review the diff against [the original main revision](https://github.com/Ranee60m/MLOps_Project/tree/9d2ac288238f00f669ad54226eb03a6bb71510f3). Preserve subsequent independent work. Merge the reviewed rollback through CI, wait for sync and rerun smoke against the restored tag. Keep the PVC. Direct pod edits are subject to self-healing.
 
 ## Historical 1.5B verification record
 
