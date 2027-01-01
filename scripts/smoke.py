@@ -2,13 +2,37 @@
 
 import argparse
 import json
+import re
 from pathlib import Path
 
 import httpx
 
-from agent.contracts import Advice, Prediction
+from agent.contracts import Advice, Ask, Prediction
 from agent.pipeline import Settings
-from agent.playbook import ACTIONS
+from agent.playbook import ACTIONS, retrieve
+
+EXPECTED_ACTION = {"ar": "support", "en": "billing"}
+
+
+def verify(request: Ask, prediction: Prediction, advice: Advice, model: str, trace_id: str):
+    """Check the two fixed examples against the predictor and the local playbook."""
+    lang = request.language
+    if advice.llm_model != model or min(advice.input_tokens, advice.output_tokens) <= 0:
+        raise SystemExit(f"{lang}: unexpected model or token counts")
+    if (advice.churn_probability, advice.model_version) != (
+        prediction.churn_probability,
+        prediction.model_version,
+    ):
+        raise SystemExit(f"{lang}: /ask differs from /predict")
+    eligible = retrieve(request.customer, prediction.churn_probability)
+    if advice.retrieved_ids != eligible:
+        raise SystemExit(f"{lang}: retrieved actions differ from the playbook")
+    if advice.action_id != EXPECTED_ACTION[lang] or advice.action_id not in eligible:
+        raise SystemExit(f"{lang}: expected {EXPECTED_ACTION[lang]}, got {advice.action_id}")
+    if advice.answer != ACTIONS[advice.action_id][lang]:
+        raise SystemExit(f"{lang}: unexpected wording or language")
+    if not re.fullmatch(r"[0-9a-f]{32}", trace_id) or trace_id == "0" * 32:
+        raise SystemExit(f"{lang}: missing or invalid X-Trace-ID")
 
 
 def main():
@@ -29,21 +53,12 @@ def main():
             expected = Prediction.model_validate_json(direct.content)
             reply = client.post("/ask", json=request).raise_for_status()
             advice = Advice.model_validate_json(reply.content)
-            if advice.llm_model != args.model or min(advice.input_tokens, advice.output_tokens) <= 0:
-                raise SystemExit(f"{lang}: unexpected model or token counts")
-            if (advice.churn_probability, advice.model_version) != (
-                expected.churn_probability,
-                expected.model_version,
-            ):
-                raise SystemExit(f"{lang}: /ask differs from /predict")
-            if (
-                advice.action_id not in advice.retrieved_ids
-                or advice.answer != ACTIONS[advice.action_id][lang]
-            ):
-                raise SystemExit(f"{lang}: unexpected action or language")
+            trace_id = reply.headers.get("X-Trace-ID", "")
+            verify(Ask.model_validate(request), expected, advice, args.model, trace_id)
             print(
                 f"{lang} | {advice.model_version} | {advice.churn_probability} | {advice.action_id} "
-                f"| {advice.llm_model} | tokens {advice.input_tokens} in, {advice.output_tokens} out"
+                f"| {advice.llm_model} | tokens {advice.input_tokens} in, {advice.output_tokens} out "
+                f"| {reply.elapsed.total_seconds():.2f}s | trace {trace_id}"
             )
             print(advice.answer)
 
