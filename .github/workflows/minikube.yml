@@ -42,13 +42,29 @@ jobs:
           echo '4ef58c3726ada9932de025ac6891cf473e2aefacfbf4d70b63a44f287947094f  core.yaml' | sha256sum -c -
           kubectl create namespace argocd
           kubectl -n argocd apply --server-side -f core.yaml
-          kubectl wait --for=condition=Established crd/applications.argoproj.io --timeout=90s
+          kubectl wait --for=condition=Established crd/applications.argoproj.io crd/appprojects.argoproj.io --timeout=90s
+          # Core omits the API server that normally bootstraps the default project.
+          kubectl -n argocd apply -f - <<'YAML'
+          apiVersion: argoproj.io/v1alpha1
+          kind: AppProject
+          metadata: {name: default}
+          spec:
+            sourceRepos:
+              - https://github.com/mohammadomari2005-dev/MLOps-project-1.git
+              - https://github.com/Ranee60m/MLOps_Project.git
+            destinations:
+              - {server: https://kubernetes.default.svc, namespace: mos}
+              - {server: https://kubernetes.default.svc, namespace: default}
+            clusterResourceWhitelist:
+              - {group: "", kind: Namespace}
+          YAML
           curl -fsSL --retry 3 https://raw.githubusercontent.com/mohammadomari2005-dev/MLOps-project-1/38839de9cbc689427cbc35e581d7e10a1bbbf435/argocd/application.yaml -o churn.yaml
           echo '703f68b3aa32d255f2fc708328ca43cb5c21f54c1888ab48efca0306a54c867b  churn.yaml' | sha256sum -c -
           kubectl apply -f churn.yaml -f argocd/
           kubectl -n argocd rollout status statefulset/argocd-application-controller --timeout=5m
           for i in {1..60}; do
             if python -m scripts.check_deployment; then break; fi
+            kubectl -n argocd get applications -o json | jq -e '[.items[].status.conditions[]? | select(.type=="InvalidSpecError")] | length == 0'
             kubectl -n mos get pods
             sleep 15
           done
