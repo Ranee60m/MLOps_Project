@@ -35,6 +35,12 @@ def test_release_model(monkeypatch):
     assert config["immutable"] is True
     assert config["data"][ref["key"]] == expected
 
+    agent = objects["Deployment", "mos-agent"]["spec"]
+    assert agent["strategy"]["type"] == "Recreate"
+    image = agent["template"]["spec"]["containers"][0]["image"]
+    assert image.startswith("ghcr.io/ranee60m/mlops_project:")
+    assert len(image.partition("@sha256:")[2]) == 64
+
 
 def test_explicit_model_override_for_comparisons(monkeypatch):
     monkeypatch.setenv("OLLAMA_MODEL", "candidate:local")

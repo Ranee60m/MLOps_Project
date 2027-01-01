@@ -30,6 +30,16 @@ python -m llm.choose_model
 python -m llm.choose_model --cpu
 ```
 
+### Verify the demo machine
+
+On 1 January 2027 the pinned chooser again returned `qwen2.5:3b` for both modes in the Linux workspace (10 GB reported, no NVIDIA GPU detected). The Windows comparison machine has a 16 GB NVIDIA GPU. If visible to `nvidia-smi`, it would trigger the automatic `qwen3:4b-instruct` GPU profile. The [Lab 6 minikube instructions](https://github.com/Ranee60m/ai381-portfolio/blob/93bd016cc7dd08e26a7c73563b071ffeecaf28f6/lab6/README.md#start-the-local-services) use the CPU setup. Our [pod](k8s/ollama.yaml) requests no GPU, so we use the CPU recommendation. The GPU prediction above is conditional. To capture the actual host and CPU choices on the demo laptop without changing `llm/.env`, run this from that revision's `lab6` folder and retain both lines with the date.
+
+```sh
+python -c "from llm.choose_model import choose; print('Auto', choose()); print('CPU', choose(force_cpu=True))"
+```
+
+### Resource limits
+
 The [deployment](k8s/ollama.yaml) uses Ollama 0.6.8 for local quantized CPU inference and schema-constrained JSON. It allows one loaded model and one concurrent request, with a 2 CPU and 4 GiB limit. The [3B paired run](reports/paired-qwen-3b.json) used a shared 2-CPU quota and 8 GiB memory limit on Linux. Ollama reported 2.44 GB loaded, all on CPU. [COST.md](COST.md) gives the measurements, rate assumption and limitations. CI also exercised 3B with the deployment's CPU and memory limits. Check peak pod memory and latency on minikube before relying on this sizing.
 
 **Previous cluster measurement.** On the original node (12 CPUs and 15.3 GiB allocatable), the [1.5B minikube run](reports/models/minikube.json) used Ollama 0.6.8 with predictor `c9b2b62`. The team observed 2 CPUs and 1.6 GiB peak usage. Full prompts averaged 3.4526 s and USD 0.09591 per 1,000. Compact prompts averaged 1.9806 s and USD 0.05502 per 1,000. Both scored 16/16, including 8/8 Arabic. Only the previous model has this cluster evidence.

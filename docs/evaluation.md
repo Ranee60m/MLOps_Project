@@ -4,6 +4,10 @@ The [workflow](../.github/workflows/evaluate.yml) tests pull requests to `main` 
 
 ## Qwen2.5 3B results
 
+The [1 January 2027 main run at `644c5bb`](https://github.com/Ranee60m/MLOps_Project/actions/runs/53150655888/job/164588932521) passed 74 tests. The gate scored 8/8 (4/4 in each language), rejected 5/5, and recorded zero integrity or upstream errors. The [publish job](https://github.com/Ranee60m/MLOps_Project/actions/runs/53150655888/job/164589571825) then built the agent and verified its health before pushing it to GHCR.
+
+### Earlier comparison
+
 On 31 December 2026, the same code at [`f779b43`](https://github.com/Ranee60m/MLOps_Project/commit/f779b43e2efcf42b1843152c704018cf8ca6a060) passed both checks. Project 1 returned `38839de`. The two environments gave different answers on one question.
 
 | Check | [Local CPU report](../reports/gate-qwen-3b.json) | [PR #8 run](https://github.com/Ranee60m/MLOps_Project/actions/runs/53011322896/job/164141739314) |

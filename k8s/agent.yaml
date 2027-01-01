@@ -3,6 +3,8 @@ kind: Deployment
 metadata: {name: mos-agent}
 spec:
   replicas: 1
+  # Stop the old validator before accepting requests on a new release.
+  strategy: {type: Recreate}
   selector:
     matchLabels: {app: mos-agent}
   template:
@@ -12,7 +14,7 @@ spec:
       automountServiceAccountToken: false
       containers:
         - name: agent
-          image: ghcr.io/ranee60m/mlops_project:f3416ee
+          image: ghcr.io/ranee60m/mlops_project:644c5bb@sha256:f479dfebd5938aa1712cb0033afaf340abbc3fe58c0aa4b9347e0f37b45ed076
           ports: [{containerPort: 8000}]
           securityContext:
             runAsNonRoot: true

@@ -117,7 +117,7 @@ kubectl --context minikube apply -f argocd/application.yaml -f argocd/monitoring
 kubectl --context minikube -n argocd get applications
 ```
 
-The [shared model tag](k8s/ollama.yaml) flows to both deployments as soon as these manifests sync from `main`. After the main workflow successfully publishes the new agent image, promote its published tag in [k8s/agent.yaml](k8s/agent.yaml) through a separate reviewed pull request. The [deployment guide](docs/deployment.md) covers prerequisites, port-forwards, the smoke test, rollback and the verification record.
+The [shared model tag](k8s/ollama.yaml) flows to both deployments when these manifests sync from `main`. The [agent manifest](k8s/agent.yaml) pins the [published 3B release](https://github.com/Ranee60m/MLOps_Project/actions/runs/53150655888/job/164589571825) by tag and digest. The [deployment guide](docs/deployment.md) covers prerequisites, port-forwards, the smoke test, image promotion and rollback.
 
 ### Run Project 2 locally
 
@@ -153,7 +153,6 @@ ollama list
 ```powershell
 git clone https://github.com/Ranee60m/MLOps_Project.git
 cd MLOps_Project
-# To test the draft before merge, run git switch migration/lab6-qwen25-3b
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements-dev.txt
@@ -172,7 +171,7 @@ curl.exe -fsS http://127.0.0.1:8102/ask -H "Content-Type: application/json" --da
 python -m scripts.smoke --model qwen2.5:3b
 ```
 
-The [smoke test](scripts/smoke.py) calls both live services. It compares the score and version with a separate call to Project 1 and verifies the tag, positive token counts and eligible wording in each language. On the pinned local baseline, Arabic returned `support` at 0.827 and English returned `billing` at 0.012, both with predictor `38839de`. Open [interactive API docs](http://127.0.0.1:8102/docs) while the agent is running.
+The [smoke test](scripts/smoke.py) compares each answer with a direct prediction and the local playbook. It requires `support` for the Arabic example and `billing` for English, validates model, tokens, wording and trace ID, and prints the response time. Use the trace ID in Jaeger when export is enabled. On the pinned local baseline the scores were 0.827 and 0.012 respectively, both with predictor `38839de`. Open [interactive API docs](http://127.0.0.1:8102/docs) while the agent is running.
 
 ### API
 
