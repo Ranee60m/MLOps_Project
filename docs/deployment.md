@@ -22,6 +22,7 @@ The 10 GiB `ollama-cache` PVC can hold the roughly 1.93 GB 3B download and the e
 - The post-start hook waits for the server, checks `ollama show "$MODEL_TAG"` and pulls the tag if absent. A cached tag is reused. An upstream tag can change, so check the digest as well.
 - Startup and liveness probe `/api/version`. The startup probe allows 90 attempts at 10-second intervals. Readiness requires the selected tag to be installed. It does not warm the weights.
 - Agent probes call `/health` locally. Dependency failures surface through `/ask`. Allow for the 5-second prediction timeout and 90-second Ollama read timeout. A burst can queue behind a single generation.
+- The single agent replica uses `Recreate` so two versions of the model validator cannot serve requests at the same time during a Deployment upgrade. Schedule a short interruption for the image pull and startup. Check readiness and run both smoke examples before recording.
 - The 1,800-second deployment progress deadline accommodates a cold image pull and model download. Check events and logs if the rollout stalls.
 
 ## Deploy

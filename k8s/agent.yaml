@@ -3,6 +3,8 @@ kind: Deployment
 metadata: {name: mos-agent}
 spec:
   replicas: 1
+  # Stop the old validator before accepting requests on a new release.
+  strategy: {type: Recreate}
   selector:
     matchLabels: {app: mos-agent}
   template:
