@@ -33,7 +33,7 @@ jobs:
           export KUBECONFIG="$RUNNER_TEMP/rehearsal.config"
           echo "KUBECONFIG=$KUBECONFIG" >> "$GITHUB_ENV"
           ./minikube start --driver=docker --cpus=3 --memory=8192mb --kubernetes-version=v1.37.0
-          kubectl get nodes
+          kubectl wait --for=condition=Ready node/minikube --timeout=3m
           df -h /
       - name: Sync all three applications through Argo CD
         run: |
@@ -42,7 +42,16 @@ jobs:
           echo '4ef58c3726ada9932de025ac6891cf473e2aefacfbf4d70b63a44f287947094f  core.yaml' | sha256sum -c -
           kubectl create namespace argocd
           kubectl -n argocd apply --server-side -f core.yaml
-          kubectl wait --for=condition=Established crd/applications.argoproj.io crd/appprojects.argoproj.io --timeout=90s
+          # New CRDs can have null conditions before the first controller update.
+          crds_ready() {
+            kubectl get crd applications.argoproj.io appprojects.argoproj.io -o json |
+              jq -e '(.items | length) == 2 and all(.items[]; any(.status.conditions[]?; .type == "Established" and .status == "True"))'
+          }
+          for i in {1..30}; do
+            if crds_ready; then break; fi
+            sleep 3
+          done
+          crds_ready
           # Core omits the API server that normally bootstraps the default project.
           kubectl -n argocd apply -f - <<'YAML'
           apiVersion: argoproj.io/v1alpha1
