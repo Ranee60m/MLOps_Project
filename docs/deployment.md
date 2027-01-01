@@ -75,6 +75,12 @@ Keep the timestamp and three output lines as evidence. A nonzero exit means a mi
 
 **Rollback.** Reverting only the image pin leaves the 3B ConfigMap active. For a full rollback, restore the previous image and model configuration together on a new branch. Review the diff against [the original main revision](https://github.com/Ranee60m/MLOps_Project/tree/9d2ac288238f00f669ad54226eb03a6bb71510f3). Preserve subsequent independent work. Merge the reviewed rollback through CI, wait for sync and rerun smoke against the restored tag. Keep the PVC. Direct pod edits are subject to self-healing.
 
+## Rehearse on a disposable minikube cluster
+
+In GitHub Actions select [Rehearse main on minikube](../.github/workflows/minikube.yml) and choose **Run workflow**. The job creates its own cluster on a hosted Linux runner. It syncs the three applications from their public `main` branches, runs both examples, checks Grafana and Prometheus and finds the Arabic trace in Jaeger. It then stops Ollama on that runner, checks 25 failed calls, verifies the failed LLM span and waits for `MosAvailabilityLow` to fire. It restores self-healing and checks both languages and a new trace. A successful response can return while the alert still includes earlier failures in its rolling window.
+
+The rehearsal also runs on PRs editing that workflow. It always tests the **released main branches**. The regular release gate tests the proposed code. The rehearsal needs no laptop credentials, cannot verify the state of the team's laptop and does not publish an image. Before the live demo, repeat the application and smoke checks on the actual demo machine.
+
 ## Historical 1.5B verification record
 
 On 23 December 2026, on the minikube node (Kubernetes v1.37.0, 12 CPUs, 15.3 GiB allocatable, `standard` storage class), the team recorded the following checks for the previous model.

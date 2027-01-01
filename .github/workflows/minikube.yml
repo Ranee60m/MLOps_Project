@@ -1,0 +1,119 @@
+name: Rehearse main on minikube
+
+# Always exercise the deployed main branches, including when testing this workflow.
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths: [.github/workflows/minikube.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  rehearsal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Create a disposable cluster on this runner
+        run: |
+          set -euo pipefail
+          python -m pip install -q -r requirements.txt
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 https://github.com/kubernetes/minikube/releases/download/v1.39.0/minikube-linux-amd64 -o minikube
+          echo 'b738496da01be06bbaf80c688f57ce25acd3849fbb518155f3a88e03ef555aa4  minikube' | sha256sum -c -
+          chmod +x minikube
+          export KUBECONFIG="$RUNNER_TEMP/rehearsal.config"
+          echo "KUBECONFIG=$KUBECONFIG" >> "$GITHUB_ENV"
+          ./minikube start --driver=docker --cpus=3 --memory=8192mb --kubernetes-version=v1.37.0
+          kubectl get nodes
+          df -h /
+      - name: Sync all three applications through Argo CD
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.7/manifests/core-install.yaml -o core.yaml
+          echo '4ef58c3726ada9932de025ac6891cf473e2aefacfbf4d70b63a44f287947094f  core.yaml' | sha256sum -c -
+          kubectl create namespace argocd
+          kubectl -n argocd apply --server-side -f core.yaml
+          kubectl wait --for=condition=Established crd/applications.argoproj.io --timeout=90s
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/mohammadomari2005-dev/MLOps-project-1/38839de9cbc689427cbc35e581d7e10a1bbbf435/argocd/application.yaml -o churn.yaml
+          echo '703f68b3aa32d255f2fc708328ca43cb5c21f54c1888ab48efca0306a54c867b  churn.yaml' | sha256sum -c -
+          kubectl apply -f churn.yaml -f argocd/
+          kubectl -n argocd rollout status statefulset/argocd-application-controller --timeout=5m
+          for i in {1..60}; do
+            if python -m scripts.check_deployment; then break; fi
+            kubectl -n mos get pods
+            sleep 15
+          done
+          python -m scripts.check_deployment
+          kubectl -n mos get pods -o wide
+          kubectl -n mos get pods -l app=mos-agent -o json | jq -e '.items[0].status.containerStatuses[0] | {image,imageID,ready} | select(.ready)'
+          kubectl -n mos exec deploy/ollama -- ollama list
+      - name: Verify bilingual answers, traces, an isolated Ollama outage and recovery
+        run: |
+          set -euo pipefail
+          test "$KUBECONFIG" = "$RUNNER_TEMP/rehearsal.config"
+          test "$(kubectl config current-context)" = minikube
+          kubectl -n default port-forward svc/churn-api 8101:80 &
+          kubectl -n mos port-forward svc/mos-agent 8102:8000 &
+          kubectl -n mos port-forward svc/mos-monitor 3000:3000 9090:9090 16686:16686 &
+          curl -fsS --retry 15 --retry-all-errors --retry-delay 2 http://127.0.0.1:8102/health
+          curl -fsS http://127.0.0.1:3000/api/dashboards/uid/mos-ops | jq -e '.dashboard.panels | map(.title) | select(length >= 8)'
+          prom=http://127.0.0.1:9090/api/v1
+          for i in {1..15}; do
+            if curl -fsSG "$prom/query" --data-urlencode 'query=up{job="mos-agent"}' | jq -e '.data.result[0].value[1] == "1"'; then break; fi
+            sleep 3
+          done
+          curl -fsSG "$prom/query" --data-urlencode 'query=up{job="mos-agent"}' | jq -e '.data.result[0].value[1] == "1"'
+          python -m scripts.smoke --model qwen2.5:3b | tee smoke.log
+          kubectl -n mos exec deploy/ollama -- ollama ps | tee models.log
+          grep -E '^qwen2\.5:3b[[:space:]]+357c53fb659c[[:space:]]' models.log
+          check_trace() {
+            local id=$1 failed=$2
+            for attempt in {1..12}; do
+              if curl -fsS "http://127.0.0.1:16686/api/traces/$id" | jq -e --argjson failed "$failed" '
+                .data[0].spans as $s |
+                ([$s[].operationName] | sort) == ["POST /ask","llm.chat","retrieval.playbook","tool.predict"] and
+                any($s[] | select(.operationName == "llm.chat").tags[]; .key == "gen_ai.request.model" and .value == "qwen2.5:3b") and
+                ([$s[] | select(any(.tags[]; .key == "error" and .value == true)).operationName] | sort) == $failed
+              '; then echo "Verified trace $id"; return 0; fi
+              sleep 2
+            done
+            return 1
+          }
+          check_trace "$(awk '/^ar \|/ {print $NF}' smoke.log)" '[]'
+
+          # Only the fresh runner's cluster is reachable. Keep the predictor and agent up.
+          restore() { kubectl apply -f argocd/application.yaml; }
+          trap restore EXIT
+          kubectl -n argocd patch application mos-assistant --type merge -p '{"spec":{"syncPolicy":{"automated":null}}}'
+          kubectl -n mos scale deployment/ollama --replicas=0
+          kubectl -n mos rollout status deployment/ollama --timeout=90s
+          python -m scripts.traffic --agent-url http://127.0.0.1:8102 --low 25 | tee outage.log
+          test "$(grep -c '^502 ' outage.log)" -eq 25
+          check_trace "$(awk 'NR==1 {print $2}' outage.log)" '["POST /ask","llm.chat"]'
+          for i in {1..36}; do
+            if curl -fsS "$prom/alerts" | jq -e '.data.alerts[] | select(.labels.alertname == "MosAvailabilityLow" and .state == "firing")'; then break; fi
+            sleep 5
+          done
+          curl -fsS "$prom/alerts" | jq -e '.data.alerts[] | select(.labels.alertname == "MosAvailabilityLow" and .state == "firing")'
+          restore
+          trap - EXIT
+          kubectl -n mos wait --for=jsonpath='{.status.readyReplicas}'=1 deployment/ollama --timeout=5m
+          python -m scripts.smoke --model qwen2.5:3b | tee recovered.log
+          check_trace "$(awk '/^en \|/ {print $NF}' recovered.log)" '[]'
+          python -m scripts.check_deployment
+      - name: Collect diagnostics on failure
+        if: failure()
+        run: |
+          kubectl get pods -A
+          kubectl -n argocd get applications -o json | jq '.items[] | [.metadata.name, .status.conditions, .status.operationState.message]'
+          kubectl get events -A --sort-by=.lastTimestamp | tail -50
+          df -h /
