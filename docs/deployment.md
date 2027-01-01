@@ -17,7 +17,7 @@ The [Lab 6 CPU choice](../MODEL_SELECTION.md) is `qwen2.5:3b` for noncommercial 
 | Ollama | `ollama/ollama:0.6.8` | 500m CPU, 1 GiB | 2 CPUs, 4 GiB |
 | Agent | [`ghcr.io/ranee60m/mlops_project:644c5bb`](../k8s/agent.yaml) pinned by digest | 100m CPU, 128 MiB | 1 CPU, 512 MiB |
 
-The 10 GiB `ollama-cache` PVC can hold the roughly 1.93 GB 3B download and the earlier 986 MB model. Check free space if other models share it. The single replica uses `Recreate` for its ReadWriteOnce volume. Plan for a serving interruption during replacement. One parallel slot and one loaded model limit memory demand. The local [3B experiment](../COST.md) used a shared 8 GiB workspace. Validate pod memory and request latency on minikube before the demo.
+The 10 GiB `ollama-cache` PVC can hold the roughly 1.93 GB 3B download and the earlier 986 MB model. Check free space if other models share it. The single replica uses `Recreate` for its ReadWriteOnce volume. Plan for a serving interruption during replacement. One parallel slot and one loaded model limit memory demand. The local [3B experiment](../COST.md) used a shared 8 GiB workspace. On the demo machine a 6 GiB minikube container was too small for 3B with the other workloads. See the [check on the demo machine](#3b-check-on-the-demo-machine).
 
 - The post-start hook waits for the server, checks `ollama show "$MODEL_TAG"` and pulls the tag if absent. A cached tag is reused. An upstream tag can change, so check the digest as well.
 - Startup and liveness probe `/api/version`. The startup probe allows 90 attempts at 10-second intervals. Readiness requires the selected tag to be installed. It does not warm the weights.
@@ -29,7 +29,7 @@ The 10 GiB `ollama-cache` PVC can hold the roughly 1.93 GB 3B download and the e
 
 Use a cluster you administer. Both Project 2 Applications track `main` and self-heal. Check that your local manifests match the remote branch before applying them.
 
-1. Start minikube with Argo CD installed in `argocd`. Verify a default storage class with `kubectl --context minikube get storageclass`. Check that the node can reach GHCR, Docker Hub and the Ollama registry.
+1. Start minikube with Argo CD installed in `argocd`. Check its memory limit with `docker stats --no-stream minikube` when using the Docker driver. We use 9 GiB. Verify a default storage class with `kubectl --context minikube get storageclass`. Check that the node can reach GHCR, Docker Hub and the Ollama registry.
 2. If needed, apply Project 1's `argocd/application.yaml` from its repository root with `kubectl --context minikube apply -f argocd/application.yaml`.
 3. From the Project 2 root run the commands below. Wait for all three applications to show `Synced` and `Healthy`. Refresh if Argo CD has not yet reconciled. Check that `ollama list` shows `qwen2.5:3b` with ID `357c53fb659c` for the measured build.
 
@@ -80,6 +80,27 @@ Keep the timestamp and three output lines as evidence. A nonzero exit means a mi
 In GitHub Actions select [Rehearse main on minikube](../.github/workflows/minikube.yml) and choose **Run workflow**. The job creates its own cluster on a hosted Linux runner. It syncs the three applications from their public `main` branches, runs both examples, checks Grafana and Prometheus and finds the Arabic trace in Jaeger. It then stops Ollama on that runner, checks 25 failed calls, verifies the failed LLM span and waits for `MosAvailabilityLow` to fire. It restores self-healing and checks both languages and a new trace. A successful response can return while the alert still includes earlier failures in its rolling window.
 
 The rehearsal also runs on PRs editing that workflow. It always tests the **released main branches**. The regular release gate tests the proposed code. The rehearsal needs no laptop credentials, cannot verify the state of the team's laptop and does not publish an image. Before the live demo, repeat the application and smoke checks on the actual demo machine.
+
+## 3B check on the demo machine
+
+On 1 January 2027 we checked revision `16b12a2` on the Windows demo machine, using minikube with the Docker driver and Kubernetes v1.37.0.
+
+| Step | Observed |
+|---|---|
+| Argo CD | `churn-api`, `mos-assistant` and `mos-monitoring` were `Synced` and `Healthy` at the current `main` of their repositories |
+| First request with a 6 GiB container limit | 504 after 94.63 s. In Jaeger `tool.predict` and `retrieval.playbook` succeeded and `llm.chat` failed |
+| Cause | Container memory reached 5.77 of 6 GiB with no swap. Disk reads climbed by hundreds of gigabytes and the Kubernetes API timed out |
+| Fix | Raised the container limit to 9 GiB without a restart |
+| Repeat of the same check | Arabic returned `support` (0.827) in 12.51 s including the model load. English returned `billing` (0.012) in 3.66 s. Both matched `/predict` |
+| Monitoring | Both traces had all four spans. Prometheus scraped the agent and both alert rules were inactive |
+
+The container reached about 7.85 GiB in our samples. It also runs unrelated course workloads, so a cluster with only these three applications should need less. To change the limit on a running cluster that uses the Docker driver:
+
+```sh
+docker update --memory 9g --memory-swap 9g minikube
+```
+
+The command does not change the memory value saved in the minikube profile. Check the limit again after recreating the cluster. Ollama unloads an idle model after about five minutes, so send one request shortly before a demo.
 
 ## Historical 1.5B verification record
 
